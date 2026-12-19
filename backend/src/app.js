@@ -29,7 +29,7 @@ function createApp() {
   app.get('/', (_req, res) => {
     res.json({
       success: true,
-      message: 'Glovomega LMS API is running',
+      message: 'LeadPilot API is running',
       data: {
         healthEndpoint: '/api/v1/health',
       },

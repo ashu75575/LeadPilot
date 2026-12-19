@@ -1,6 +1,6 @@
 # Database Documentation
 
-Glovomega LMS uses **MongoDB** via the official `mongodb` Node.js driver (v7) without an ODM. Indexes are created on startup by `ensureIndexes` in [backend/src/config/db.js](../backend/src/config/db.js). Multi-document writes use `runInTransaction`, which requires a MongoDB replica set.
+LeadPilot uses **MongoDB** via the official `mongodb` Node.js driver (v7) without an ODM. Indexes are created on startup by `ensureIndexes` in [backend/src/config/db.js](../backend/src/config/db.js). Multi-document writes use `runInTransaction`, which requires a MongoDB replica set.
 
 ## Collections Overview
 

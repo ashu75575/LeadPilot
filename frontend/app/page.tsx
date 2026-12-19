@@ -125,7 +125,7 @@ export default function WorkspacePage() {
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="size-4 text-foreground" />
             <span className="text-sm font-medium text-foreground">
-              Glovomega LMS
+              LeadPilot
             </span>
           </div>
 

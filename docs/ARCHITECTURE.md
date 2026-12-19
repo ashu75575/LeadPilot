@@ -1,6 +1,6 @@
 # Architecture
 
-Glovomega LMS is a full-stack web application with a Next.js App Router frontend and an Express 5 + MongoDB REST backend.
+LeadPilot is a full-stack web application with a Next.js App Router frontend and an Express 5 + MongoDB REST backend.
 
 ## High-Level System Architecture
 
@@ -63,7 +63,7 @@ sequenceDiagram
     API->>DB: Find active user by lowercase email
     API->>API: Verify password with Argon2id
     API->>DB: Insert session (userId, sha256(token), expiresAt)
-    API-->>B: 200 OK + Set-Cookie (glovomega_session, httpOnly)
+    API-->>B: 200 OK + Set-Cookie (leadpilot_session, httpOnly)
     B->>API: Subsequent API requests (with cookie)
     API->>DB: Lookup sha256(cookie) in sessions (expiresAt > now)
     API->>DB: Verify active user & passwordChangedAt <= session.createdAt

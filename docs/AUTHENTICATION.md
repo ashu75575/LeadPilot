@@ -1,6 +1,6 @@
 # Authentication & Security
 
-This document describes the authentication and security controls verified in the Glovomega LMS backend.
+This document describes the authentication and security controls verified in the LeadPilot backend.
 
 ## 1. Single-Operator Model
 
@@ -19,7 +19,7 @@ This document describes the authentication and security controls verified in the
 
 ## 3. Session Creation & Verification
 
-Glovomega LMS uses **opaque server-side sessions** (not JWTs):
+LeadPilot uses **opaque server-side sessions** (not JWTs):
 
 1. On successful login (`POST /api/v1/auth/login`), [auth.js](../backend/src/modules/auth.js) generates 32 cryptographically random bytes (`crypto.randomBytes(32).toString('hex')`).
 2. The raw token is sent to the browser in a cookie; only its **SHA-256 hex digest** (`hashSessionToken`) is stored in the `sessions` collection alongside `userId`, `createdAt`, and `expiresAt` (`SESSION_TTL_HOURS`, default `24`).
@@ -37,7 +37,7 @@ Defined in `getSessionCookieOptions()` ([requireAuth.js](../backend/src/middlewa
 
 | Option | Value |
 | --- | --- |
-| Name | `env.sessionCookieName` (`glovomega_session` default) |
+| Name | `env.sessionCookieName` (`leadpilot_session` default) |
 | `httpOnly` | `true` (not accessible to client-side JavaScript) |
 | `sameSite` | `'lax'` |
 | `secure` | `true` when `NODE_ENV === 'production'`, `false` otherwise |

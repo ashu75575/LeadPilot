@@ -63,7 +63,7 @@ export function SettingsClient() {
           <CardHeader>
             <CardTitle className="text-base font-medium">Appearance</CardTitle>
             <CardDescription>
-              Choose how Glovomega LMS renders across your workspace. Light theme
+              Choose how LeadPilot renders across your workspace. Light theme
               is active by default.
             </CardDescription>
           </CardHeader>

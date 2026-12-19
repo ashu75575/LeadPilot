@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "Glovomega LMS Backend API",
+  "description": "LeadPilot Backend API",
   "main": "src/server.js",
   "scripts": {
     "dev": "npx nodemon src/server.js",

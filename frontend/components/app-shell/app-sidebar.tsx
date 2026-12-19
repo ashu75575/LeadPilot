@@ -48,7 +48,7 @@ export function AppSidebar({
             <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
               <ShieldCheck className="size-4" />
             </span>
-            <span className="truncate">Glovomega LMS</span>
+            <span className="truncate">LeadPilot</span>
           </Link>
         )}
 

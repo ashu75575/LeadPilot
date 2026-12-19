@@ -14,7 +14,7 @@ import { MotionConfig } from "framer-motion";
 export type ThemePreference = "dark" | "light" | "system";
 export type ResolvedTheme = "dark" | "light";
 
-const STORAGE_KEY = "glovomega-theme";
+const STORAGE_KEY = "leadpilot-theme";
 
 interface ThemeContextValue {
   theme: ThemePreference;

@@ -2,7 +2,7 @@
 
 Base URL: `/api/v1`
 
-All protected endpoints require a valid operator session cookie (`glovomega_session` by default, set by `POST /api/v1/auth/login`). Mutating requests (`POST`, `PATCH`, `DELETE`) with an `Origin` header must match the configured frontend origin.
+All protected endpoints require a valid operator session cookie (`leadpilot_session` by default, set by `POST /api/v1/auth/login`). Mutating requests (`POST`, `PATCH`, `DELETE`) with an `Origin` header must match the configured frontend origin.
 
 ## Response Envelope
 

@@ -1,6 +1,6 @@
 # Operator User Guide
 
-This guide explains how an institute operator uses Glovomega LMS for daily admissions and enquiry management.
+This guide explains how an institute operator uses LeadPilot for daily admissions and enquiry management.
 
 ## 1. Logging In and Out
 

@@ -1,4 +1,5 @@
-# Glovomega LMS
+# LeadPilot
+### An open-source, AI-powered lead management system for small businesses.
 
 A single-operator Lead Management System (CRM) built for coaching institutes to centralize student enquiries, course interest, follow-up scheduling, communication history, admission outcomes, and reporting.
 
@@ -6,7 +7,7 @@ A single-operator Lead Management System (CRM) built for coaching institutes to 
 
 Coaching institutes often track student enquiries across spreadsheets, paper registers, and messaging apps, leading to missed callbacks, duplicate enquiries, and poor visibility into conversion rates.
 
-Glovomega LMS solves this with a unified operational workspace designed to:
+LeadPilot solves this with a unified operational workspace designed to:
 
 - Capture and deduplicate student enquiries with normalized mobile matching.
 - Separate **lead pipeline status** from **follow-up task status** and **admission/loss outcomes**.
@@ -35,7 +36,7 @@ Glovomega LMS solves this with a unified operational workspace designed to:
 
 ## Architecture Overview
 
-Glovomega LMS uses a decoupled client-server architecture:
+LeadPilot uses a decoupled client-server architecture:
 
 - **Frontend (`frontend/`):** Next.js App Router client communicating with the Express API via `fetch` (`credentials: "include"`).
 - **Backend (`backend/`):** Modular Express 5 REST API (`/api/v1/*`) organized into single-file domain modules (`auth`, `leads`, `followups`, `activities`, `dashboard`).
@@ -70,7 +71,7 @@ See [Architecture Documentation](docs/ARCHITECTURE.md) for diagrams and design d
 ## Project Structure
 
 ```text
-glovomega-lms/
+leadpilot/
 ├── backend/
 │   ├── src/
 │   │   ├── config/          # Environment loading & MongoDB connection/indexes
@@ -119,7 +120,7 @@ NODE_ENV=development
 PORT=5001
 FRONTEND_URL=http://localhost:3000
 MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/<dbname>
-SESSION_COOKIE_NAME=glovomega_session
+SESSION_COOKIE_NAME=leadpilot_session
 SESSION_TTL_HOURS=24
 APP_TIMEZONE=Asia/Kolkata
 OPERATOR_NAME=Institute Operator

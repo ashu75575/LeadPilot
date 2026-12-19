@@ -141,7 +141,7 @@ export function LoginClient() {
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold tracking-tight">
-              Glovomega LMS
+              LeadPilot
             </p>
             <p className="truncate text-xs text-white/70">
               Every enquiry, from first call to admission.
@@ -167,7 +167,7 @@ export function LoginClient() {
             <ShieldCheck className="size-5" />
           </span>
           <span className="text-base font-semibold tracking-tight">
-            Glovomega LMS
+            LeadPilot
           </span>
         </div>
 
@@ -270,7 +270,7 @@ export function LoginClient() {
                   type="email"
                   autoFocus
                   autoComplete="username"
-                  placeholder="counsellor@glovomega.edu"
+                  placeholder="operator@leadpilot.app"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={submitting}
@@ -288,7 +288,7 @@ export function LoginClient() {
                     Password
                   </Label>
                   <a
-                    href="mailto:admin@glovomega.edu?subject=Password%20reset%20request"
+                    href="mailto:admin@leadpilot.app?subject=Password%20reset%20request"
                     className="rounded text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     Forgot password?
@@ -378,7 +378,7 @@ export function LoginClient() {
             <p className="mt-6 text-center text-xs text-muted-foreground">
               Don&apos;t have access?{" "}
               <a
-                href="mailto:admin@glovomega.edu?subject=Glovomega%20LMS%20access%20request"
+                href="mailto:admin@leadpilot.app?subject=LeadPilot%20access%20request"
                 className="rounded font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Contact your institute admin
@@ -391,12 +391,12 @@ export function LoginClient() {
           <span>v1.0</span>
           <div className="flex items-center gap-3">
             <a
-              href="mailto:admin@glovomega.edu?subject=Privacy%20Inquiry"
+              href="mailto:admin@leadpilot.app?subject=Privacy%20Inquiry"
               className="rounded underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Privacy
             </a>
-            <span>© Glovomega Institute</span>
+            <span>© LeadPilot</span>
           </div>
         </footer>
       </main>

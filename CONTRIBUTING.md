@@ -1,6 +1,6 @@
-# Contributing to Glovomega LMS
+# Contributing to LeadPilot
 
-Thank you for your interest in contributing to Glovomega LMS.
+Thank you for your interest in contributing to LeadPilot.
 
 ## Prerequisites
 

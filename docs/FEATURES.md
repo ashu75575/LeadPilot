@@ -1,6 +1,6 @@
 # Features
 
-This document describes the modules implemented in Glovomega LMS (Version 1) and distinguishes implemented behaviour from planned enhancements.
+This document describes the modules implemented in LeadPilot (Version 1) and distinguishes implemented behaviour from planned enhancements.
 
 ## Implemented Modules
 
