@@ -4,6 +4,7 @@ import {
   Users,
   BarChart3,
   Settings,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -34,6 +35,11 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
     label: "Reports",
     href: "/reports",
     icon: BarChart3,
+  },
+  {
+    label: "AI Assistant",
+    href: "/ai-assistant",
+    icon: Sparkles,
   },
   {
     label: "Settings",
