@@ -20,10 +20,12 @@ flowchart LR
     - `leads/` and `leads/[id]/` — Lead directory, filters, creation/edit dialogs, status transition modal, and per-lead detail/timeline page.
     - `follow-ups/` — Follow-up queue across `overdue`, `today`, `upcoming`, `completed`, `cancelled`, and `all` views.
     - `reports/` — Period-bounded reporting (`today`, `7d`, `this_month`, `30d`, `all`) with daily trend, source analysis, and course breakdown.
+    - `ai-assistant/` — Conversational AI Assistant with SSE streaming, sanitized GFM/UI blocks, Lead Cards, and `ActionProposalCard` approvals.
     - `settings/` — Theme preference (`light`, `dark`, `system` via `ThemeProvider`) and live backend health status (`BackendStatus`).
 - **API Client (`lib/`):**
   - `lib/api.ts` — Central `apiFetch` wrapper setting `credentials: "include"` and `Content-Type: application/json`, throwing typed `ApiError` instances on non-2xx responses.
   - `lib/followups-api.ts` — Typed functions and interfaces for leads, follow-ups, activities, and dashboard/reports summaries.
+  - `lib/ai-api.ts` — Typed REST & SSE (`ReadableStream`) client for AI Assistant, conversations, message drafts, and action proposals.
   - `lib/datetime.ts` — Business-timezone date formatting (`Asia/Kolkata` default).
 
 ## Backend Structure (`backend/src/`)
@@ -38,6 +40,7 @@ flowchart LR
   - `modules/followups.js` — Scheduling, editing, completing, rescheduling, cancelling, view filtering, `/api/v1/followups/*` routes.
   - `modules/activities.js` — Shared `appendActivity` helper, manual communication logging, timeline listing, `/api/v1/leads/:leadId/activities/*` routes.
   - `modules/dashboard.js` — Period resolution and MongoDB aggregations for both Dashboard and Reports (`GET /api/v1/dashboard`).
+  - `modules/ai.js` — Groq SDK client, system prompt, Zod-validated tool registry, SSE/JSON orchestration loops, message draft generation, approval-gated proposals, and `/api/v1/ai/*` routes.
 - **Infrastructure:**
   - `config/env.js` — Environment variable defaults and parsing.
   - `config/db.js` — `MongoClient` singleton, `ensureIndexes`, `runInTransaction`, `pingDatabase`.
@@ -83,3 +86,4 @@ sequenceDiagram
 3. **Immutable Activity Log:** `activities` has no update or delete API routes; all system transitions and manual communications are append-only.
 4. **Separated Dashboard & Reports:** Dashboard displays current operational state (7 core metrics + follow-up queue), while Reports consumes period-bounded aggregations (`today`, `7d`, `this_month`, `30d`, `all`) from `GET /api/v1/dashboard`.
 5. **DST-Safe Business Timezone Calculations:** [timezone.js](../backend/src/utils/timezone.js) computes day and date-range UTC boundaries using `Intl.DateTimeFormat` for the configured institute timezone (`Asia/Kolkata` by default, or `appsettings.preferences.timezone` if present).
+6. **Untrusted-LLM & Approval-Gated AI Layer:** [ai.js](../backend/src/modules/ai.js) restricts the model to an explicit Zod-validated tool registry (`read` and `propose` permissions), streams tokens via SSE (`/api/v1/ai/assistant/stream`) with `AbortSignal` cancellation, and requires explicit operator approval (`POST /api/v1/ai/proposals/:id/approve`) with 15-minute expiry and lead-state revalidation before executing CRM writes.
