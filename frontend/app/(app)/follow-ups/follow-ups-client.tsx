@@ -19,6 +19,7 @@ import {
   Pencil,
   RefreshCw,
   Search,
+  Sparkles,
   X,
   XCircle,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import { ScheduleFollowUpDialog } from "@/components/followups/schedule-followup
 import { CompleteFollowUpDialog } from "@/components/followups/complete-followup-dialog";
 import { RescheduleFollowUpDialog } from "@/components/followups/reschedule-followup-dialog";
 import { CancelFollowUpDialog } from "@/components/followups/cancel-followup-dialog";
+import { MessageGeneratorDialog } from "@/components/ai/message-generator-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -185,6 +187,7 @@ function FollowUpsWorkspace() {
   const [cancellingItem, setCancellingItem] = useState<FollowUpItem | null>(
     null
   );
+  const [draftingItem, setDraftingItem] = useState<FollowUpItem | null>(null);
 
   useEffect(() => {
     if (searchParams.get("schedule") === "1") {
@@ -704,6 +707,14 @@ function FollowUpsWorkspace() {
                                       <CalendarClock />
                                       <span>Reschedule</span>
                                     </DropdownMenuItem>
+                                    {item.lead ? (
+                                      <DropdownMenuItem
+                                        onClick={() => setDraftingItem(item)}
+                                      >
+                                        <Sparkles />
+                                        <span>Draft AI message</span>
+                                      </DropdownMenuItem>
+                                    ) : null}
                                   </DropdownMenuGroup>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuGroup>
@@ -831,6 +842,26 @@ function FollowUpsWorkspace() {
           setFeedbackMessage("Follow-up cancelled.");
           triggerReload();
         }}
+      />
+
+      <MessageGeneratorDialog
+        open={Boolean(draftingItem)}
+        onOpenChange={(open) => {
+          if (!open) setDraftingItem(null);
+        }}
+        lead={
+          draftingItem?.lead
+            ? {
+                id: draftingItem.lead.id,
+                fullName: draftingItem.lead.fullName,
+                courseName: draftingItem.lead.courseName,
+                status: draftingItem.lead.status,
+              }
+            : null
+        }
+        defaultChannel={
+          draftingItem?.communicationMethod === "EMAIL" ? "EMAIL" : "WHATSAPP"
+        }
       />
     </div>
   );

@@ -12,6 +12,7 @@ import {
   CalendarPlus,
   Check,
   Pencil,
+  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -46,6 +47,7 @@ import { CompleteFollowUpDialog } from "@/components/followups/complete-followup
 import { RescheduleFollowUpDialog } from "@/components/followups/reschedule-followup-dialog";
 import { CancelFollowUpDialog } from "@/components/followups/cancel-followup-dialog";
 import { ActivityTimelineSection } from "@/components/followups/activity-timeline";
+import { MessageGeneratorDialog } from "@/components/ai/message-generator-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,6 +98,7 @@ export function LeadDetailClient() {
 
   const [editLeadOpen, setEditLeadOpen] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [messageDialogOpen, setMessageDialogOpen] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -320,6 +323,16 @@ export function LeadDetailClient() {
                   </Button>
                 </>
               )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMessageDialogOpen(true)}
+              >
+                <Sparkles data-icon="inline-start" />
+                Draft message
+              </Button>
 
               <Button
                 type="button"
@@ -759,6 +772,17 @@ export function LeadDetailClient() {
           if (!open) setCancellingItem(null);
         }}
         onSuccess={() => refreshAll("Follow-up cancelled.")}
+      />
+
+      <MessageGeneratorDialog
+        open={messageDialogOpen}
+        onOpenChange={setMessageDialogOpen}
+        lead={{
+          id: lead.id,
+          fullName: lead.student.fullName,
+          courseName: lead.course.nameSnapshot,
+          status: lead.status,
+        }}
       />
     </div>
   );

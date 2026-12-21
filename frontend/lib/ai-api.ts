@@ -236,3 +236,113 @@ export async function deleteAiConversation(
     method: "DELETE",
   });
 }
+
+// --- Communication Assistant (Phase 3) ---
+
+export type MessageChannel = "WHATSAPP" | "EMAIL";
+export type MessagePurpose =
+  | "ADMISSION_FOLLOW_UP"
+  | "INITIAL_ENQUIRY"
+  | "FEE_FOLLOW_UP"
+  | "RE_ENGAGEMENT"
+  | "GENERAL_ENQUIRY";
+export type MessageTone = "PROFESSIONAL" | "FRIENDLY" | "CONCISE" | "PERSUASIVE";
+export type DraftStatus = "draft" | "edited" | "copied" | "archived";
+
+export interface AiMessageDraft {
+  id: string;
+  leadId: string;
+  channel: MessageChannel;
+  purpose: MessagePurpose;
+  tone: MessageTone;
+  language: string;
+  generatedContent: string;
+  editedContent: string;
+  status: DraftStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GenerateMessageInput {
+  leadId: string;
+  channel: MessageChannel;
+  purpose: MessagePurpose;
+  tone: MessageTone;
+  language: string;
+  instructions?: string;
+}
+
+export interface GenerateMessageResult {
+  draft: string;
+  channel: MessageChannel;
+  purpose: MessagePurpose;
+  tone: MessageTone;
+  language: string;
+  model: string;
+}
+
+export async function generateAiMessageDraft(
+  input: GenerateMessageInput
+): Promise<GenerateMessageResult> {
+  const res = await apiFetch<GenerateMessageResult>("/api/v1/ai/messages/generate", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!res.data) {
+    throw new ApiError("Invalid message generation response", 500);
+  }
+  return res.data;
+}
+
+export async function fetchLeadMessageDrafts(
+  leadId: string
+): Promise<AiMessageDraft[]> {
+  const res = await apiFetch<{ items: AiMessageDraft[] }>(
+    `/api/v1/ai/messages/drafts?leadId=${encodeURIComponent(leadId)}`,
+    { cache: "no-store" }
+  );
+  return res.data?.items ?? [];
+}
+
+export async function saveAiMessageDraft(input: {
+  leadId: string;
+  channel: MessageChannel;
+  purpose: MessagePurpose;
+  tone: MessageTone;
+  language: string;
+  generatedContent: string;
+  editedContent?: string;
+  status?: DraftStatus;
+}): Promise<AiMessageDraft> {
+  const res = await apiFetch<{ draft: AiMessageDraft }>("/api/v1/ai/messages/drafts", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!res.data?.draft) {
+    throw new ApiError("Failed to save draft", 500);
+  }
+  return res.data.draft;
+}
+
+export async function updateAiMessageDraft(
+  draftId: string,
+  updates: { editedContent?: string; status?: DraftStatus }
+): Promise<AiMessageDraft> {
+  const res = await apiFetch<{ draft: AiMessageDraft }>(
+    `/api/v1/ai/messages/drafts/${draftId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(updates),
+    }
+  );
+  if (!res.data?.draft) {
+    throw new ApiError("Failed to update draft", 500);
+  }
+  return res.data.draft;
+}
+
+export async function deleteAiMessageDraft(draftId: string): Promise<void> {
+  await apiFetch<null>(`/api/v1/ai/messages/drafts/${draftId}`, {
+    method: "DELETE",
+  });
+}

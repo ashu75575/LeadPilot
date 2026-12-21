@@ -19,6 +19,11 @@ const {
   listConversations,
   getConversationById,
   deleteConversation,
+  generateMessageDraft,
+  saveMessageDraft,
+  listMessageDrafts,
+  updateMessageDraft,
+  deleteMessageDraft,
 } = require('./ai');
 
 test('buildSystemPrompt establishes LeadPilot CRM boundaries and untrusted-data rule', () => {
@@ -240,10 +245,18 @@ test('AI HTTP routes require operator authentication', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: 'Hi' }),
     });
+    const genMsgRes = await fetch(`http://127.0.0.1:${port}/api/v1/ai/messages/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leadId: new ObjectId().toString() }),
+    });
+    const draftsRes = await fetch(`http://127.0.0.1:${port}/api/v1/ai/messages/drafts?leadId=${new ObjectId()}`);
     assert.equal(healthRes.status, 401);
     assert.equal(listRes.status, 401);
     assert.equal(chatRes.status, 401);
     assert.equal(streamRes.status, 401);
+    assert.equal(genMsgRes.status, 401);
+    assert.equal(draftsRes.status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -403,6 +416,71 @@ test('Phase 2 multi-turn conversations and CRM tools work against MongoDB', asyn
 
     await deleteConversation(convId, operatorId);
     convId = null;
+
+    // Phase 3: Communication Assistant draft generation & CRUD (must not write to activities)
+    const sampleLead = await db.collection('leads').findOne({ isArchived: { $ne: true } });
+    if (sampleLead) {
+      const leadId = sampleLead._id.toString();
+      const activitiesBefore = await db.collection('activities').countDocuments({ leadId: sampleLead._id });
+
+      let seenReasoning = null;
+      const mockDraftClient = {
+        chat: {
+          completions: {
+            async create(payload) {
+              seenReasoning = payload.reasoning_effort;
+              return {
+                model: 'openai/gpt-oss-120b',
+                choices: [{ message: { content: 'Hi, checking in regarding your course enquiry.' } }],
+              };
+            },
+          },
+        },
+      };
+
+      const generated = await generateMessageDraft(
+        {
+          leadId,
+          channel: 'WHATSAPP',
+          purpose: 'ADMISSION_FOLLOW_UP',
+          tone: 'FRIENDLY',
+          language: 'English',
+          operatorId,
+        },
+        mockDraftClient
+      );
+      assert.equal(seenReasoning, 'low');
+      assert.match(generated.draft, /course enquiry/i);
+
+      const savedDraft = await saveMessageDraft({
+        leadId,
+        operatorId,
+        channel: 'WHATSAPP',
+        purpose: 'ADMISSION_FOLLOW_UP',
+        tone: 'FRIENDLY',
+        language: 'English',
+        generatedContent: generated.draft,
+      });
+      const listed = await listMessageDrafts(leadId, operatorId);
+      assert.ok(listed.some((d) => d.id === savedDraft.id));
+
+      const updated = await updateMessageDraft(savedDraft.id, operatorId, {
+        editedContent: 'Edited message text',
+        status: 'edited',
+      });
+      assert.equal(updated.editedContent, 'Edited message text');
+      assert.equal(updated.status, 'edited');
+
+      await assert.rejects(
+        () => updateMessageDraft(savedDraft.id, otherOperatorId, { status: 'copied' }),
+        (err) => err.status === 404
+      );
+
+      await deleteMessageDraft(savedDraft.id, operatorId);
+
+      const activitiesAfter = await db.collection('activities').countDocuments({ leadId: sampleLead._id });
+      assert.equal(activitiesAfter, activitiesBefore);
+    }
   } finally {
     if (convId) {
       await db.collection('ai_conversations').deleteOne({ _id: new ObjectId(convId) });
