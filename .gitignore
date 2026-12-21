@@ -1,5 +1,7 @@
 # PRIVATE — never push to GitHub
 .agent-workspace/
+graphify-out/
+.agents
 
 # Dependencies
 node_modules/
