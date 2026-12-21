@@ -11,6 +11,7 @@ const { router: leadsRoutes } = require('./modules/leads');
 const { router: activitiesRoutes } = require('./modules/activities');
 const { router: followupsRoutes } = require('./modules/followups');
 const { router: dashboardRoutes } = require('./modules/dashboard');
+const { router: aiRoutes } = require('./modules/ai');
 
 function createApp() {
   const app = express();
@@ -58,6 +59,7 @@ function createApp() {
   app.use('/api/v1/leads', leadsRoutes);
   app.use('/api/v1/followups', followupsRoutes);
   app.use('/api/v1/dashboard', dashboardRoutes);
+  app.use('/api/v1/ai', aiRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

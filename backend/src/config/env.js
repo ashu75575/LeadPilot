@@ -8,6 +8,13 @@ const env = {
   sessionCookieName: process.env.SESSION_COOKIE_NAME || 'leadpilot_session',
   sessionTtlHours: Number(process.env.SESSION_TTL_HOURS) || 24,
   appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
+  groqApiKey: process.env.GROQ_API_KEY || '',
+  groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  aiTemperature: Number(process.env.AI_TEMPERATURE ?? 0.2),
+  aiMaxCompletionTokens: Number(process.env.AI_MAX_COMPLETION_TOKENS) || 1024,
+  aiReasoningEffort: process.env.AI_REASONING_EFFORT || 'medium',
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 20000,
+  aiMaxToolIterations: Number(process.env.AI_MAX_TOOL_ITERATIONS) || 5,
 };
 
 module.exports = { env };

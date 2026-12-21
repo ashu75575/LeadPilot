@@ -21,6 +21,17 @@ async function ensureIndexes(db) {
     db.collection('followups').createIndex({ status: 1, scheduledAt: 1 }),
     db.collection('followups').createIndex({ leadId: 1, scheduledAt: 1 }),
     db.collection('activities').createIndex({ leadId: 1, createdAt: -1 }),
+    db.collection('ai_conversations').createIndex({ operatorId: 1, updatedAt: -1 }),
+    db.collection('ai_recommendations').createIndex({ status: 1, createdAt: -1 }),
+    db.collection('ai_recommendations').createIndex({ leadId: 1, status: 1 }),
+    db.collection('ai_recommendations').createIndex({ expiresAt: 1 }),
+    db.collection('ai_message_drafts').createIndex({ leadId: 1, createdAt: -1 }),
+    db
+      .collection('ai_action_proposals')
+      .createIndex({ operatorId: 1, status: 1, expiresAt: 1 }),
+    db
+      .collection('ai_action_audit_records')
+      .createIndex({ operatorId: 1, createdAt: -1 }),
   ]);
 }
 
