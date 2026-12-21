@@ -24,13 +24,16 @@ LeadPilot solves this with a unified operational workspace designed to:
 - **Immutable Activity Timeline:** Automatic system audit events (creation, edits, status/priority changes, follow-up actions) plus manual communication logs (`CALL`, `WHATSAPP`, `EMAIL`, `MEETING`, `NOTE`).
 - **Reports & Analytics:** Daily (`today`), Weekly (`7d`), Monthly (`this_month` / `30d`), and All-time (`all`) reporting with lead generation volume, conversion rates, daily trends, source analysis, and course breakdowns.
 - **Workspace Settings:** Light, dark, and system theme preferences plus live backend/database health checks.
+- **AI CRM Assistant (`/ai-assistant`):** Conversational assistant powered by Groq (`openai/gpt-oss-120b` default) with real-time SSE streaming, Stop Generating, server-persisted conversation history, 11 read-only CRM tools, rich Markdown/GFM tables & interactive UI blocks, and DB-backed lead cards.
+- **AI Communication Assistant:** Personalized WhatsApp and email draft generator inside Lead Details and Follow-ups with tone/language controls and `ai_message_drafts` persistence (never auto-sends or fabricates activity logs).
+- **Approval-Gated AI Actions:** AI proposals to schedule follow-ups or update lead status require explicit operator approval within 15 minutes, with atomic single-use execution, lead-state revalidation, and full audit logging.
 
 ## Technology Stack
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Base UI, Lucide Icons, Framer Motion |
-| **Backend** | Node.js, Express 5 (CommonJS) |
+| **Frontend** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Base UI, Lucide Icons, Framer Motion, `react-markdown`, `remark-gfm`, `rehype-sanitize` |
+| **Backend** | Node.js, Express 5 (CommonJS), `groq-sdk`, `zod` |
 | **Database** | MongoDB (official `mongodb` v7 driver with multi-document transactions; no Mongoose) |
 | **Security** | `argon2` (Argon2id), `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, CSRF origin verification |
 
@@ -39,7 +42,7 @@ LeadPilot solves this with a unified operational workspace designed to:
 LeadPilot uses a decoupled client-server architecture:
 
 - **Frontend (`frontend/`):** Next.js App Router client communicating with the Express API via `fetch` (`credentials: "include"`).
-- **Backend (`backend/`):** Modular Express 5 REST API (`/api/v1/*`) organized into single-file domain modules (`auth`, `leads`, `followups`, `activities`, `dashboard`).
+- **Backend (`backend/`):** Modular Express 5 REST API (`/api/v1/*`) organized into single-file domain modules (`auth`, `leads`, `followups`, `activities`, `dashboard`, `ai`).
 - **Database:** MongoDB replica set (required for multi-document ACID transactions via `runInTransaction`).
 
 See [Architecture Documentation](docs/ARCHITECTURE.md) for diagrams and design details.
@@ -77,7 +80,7 @@ leadpilot/
 │   │   ├── config/          # Environment loading & MongoDB connection/indexes
 │   │   ├── constants/       # Lead, follow-up, and activity domain enums
 │   │   ├── middleware/      # Auth, session cookies, CSRF origin, error handling
-│   │   ├── modules/         # Single-file modules (auth, leads, followups, activities, dashboard) + tests
+│   │   ├── modules/         # Single-file modules (auth, leads, followups, activities, dashboard, ai) + tests
 │   │   ├── scripts/         # Operator provisioning & sample lead seeders
 │   │   ├── utils/           # HTTP errors, mobile normalization, IST timezone utilities
 │   │   ├── app.js           # Express app factory
@@ -86,9 +89,9 @@ leadpilot/
 │   └── package.json
 ├── frontend/
 │   ├── app/
-│   │   ├── (app)/           # Authenticated routes: dashboard, leads, follow-ups, reports, settings
+│   │   ├── (app)/           # Authenticated routes: dashboard, leads, follow-ups, reports, ai-assistant, settings
 │   │   └── login/           # Operator sign-in page
-│   ├── components/          # UI primitives, app shell, lead & follow-up dialogs
+│   ├── components/          # UI primitives, app shell, AI, lead & follow-up dialogs
 │   ├── lib/                 # Typed API clients & timezone formatting
 │   ├── .env.example
 │   └── package.json

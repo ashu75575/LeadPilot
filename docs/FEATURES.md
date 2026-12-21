@@ -98,6 +98,33 @@ This document describes the modules implemented in LeadPilot (Version 1) and dis
 - **Implemented:**
   - Theme selector (`light` default, `dark`, `system`) persisted in browser `localStorage`.
   - Live backend & database health status card (`GET /api/v1/health`).
+
+### 8. AI CRM Assistant (`/ai-assistant`)
+
+- **Purpose:** Natural-language interface over live CRM records with real-time streaming responses.
+- **Implemented:**
+  - Real-time **Server-Sent Events (SSE)** streaming (`POST /api/v1/ai/assistant/stream`) via `groq-sdk` (`openai/gpt-oss-120b` default) with Stop Generating (`AbortController`), smart auto-scroll, and distinct `generating`, `completed`, `cancelled`, and `failed` states.
+  - **11 read-only CRM tools** validated with Zod: `search_leads`, `get_lead_details`, `get_lead_activities`, `get_lead_followup_history`, `get_pending_followups`, `get_overdue_followups`, `get_courses`, `get_lead_sources`, `get_crm_overview`, `get_lead_conversion_analytics`, and `get_lead_source_analytics`.
+  - Server-persisted multi-turn conversations (`ai_conversations`) with history sidebar/drawer and deletion.
+  - Sanitized GitHub-Flavored Markdown (`react-markdown` + `remark-gfm` + `rehype-sanitize`), DB-backed clickable Lead Cards, and safe interactive UI blocks (`ui-chart`, `ui-actions` with `prefill`/`href`/`prompt`, `ui-select`, `ui-checklist`).
+
+### 9. AI Communication Assistant
+
+- **Purpose:** Generates personalized WhatsApp and email drafts from a lead's profile, course interest, follow-ups, and recent interactions.
+- **Implemented:**
+  - Embedded in **Lead Details** (`/leads/[id]`) and **Follow-ups** (`/follow-ups`).
+  - Supports channel (`WHATSAPP`, `EMAIL`), purpose, tone, language (`English`, `Hindi`, `Hinglish`), and optional instructions using low-reasoning Groq inference.
+  - Editable draft area with regenerate, copy, and `ai_message_drafts` save/update/delete.
+  - Never sends external messages automatically or logs unsent drafts into `activities`.
+
+### 10. Approval-Gated AI Actions
+
+- **Purpose:** Allows the AI Assistant to propose CRM writes safely without executing them autonomously.
+- **Implemented:**
+  - Proposal-only tools (`propose_create_followup`, `propose_update_lead_status`) create `ai_action_proposals` records with a **15-minute** expiration window.
+  - Interactive `ActionProposalCard` with **Approve** and **Reject** controls.
+  - Atomic single-use claim, lead-state revalidation (checking archive state, eligibility, and prior status snapshot), transactional execution via existing `followups.js` / `leads.js` services, and `ai_action_audit_records` logging.
+- **Planned (Phase 4):** Inngest-scheduled Autonomous Follow-up Agent generating 48-hour background recommendations on Dashboard and Follow-ups.
 - **Not in Version 1:** UI or API to manage courses, lead sources, operator profile/password, or institute timezone (the backend reads `appsettings.preferences.timezone` if present in MongoDB, otherwise falls back to `APP_TIMEZONE`).
 
 ## Related Documentation

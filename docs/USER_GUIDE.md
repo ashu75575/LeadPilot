@@ -99,3 +99,18 @@ Open **Reports** (`/reports`) from the sidebar:
 4. Use **Lead-source analysis** and **Course conversion breakdown** to compare volume, converted count, and conversion percentage per source/course. Click any row to drill down into matching leads.
 
 ![Reports & Analytics](screenshots/reports.png)
+
+## 7. Using the AI Assistant & Message Generator
+
+### AI Assistant (`/ai-assistant`)
+
+1. Open **AI Assistant** from the sidebar and type a question or pick a suggested prompt (e.g., *"Which leads have overdue follow-ups?"* or *"Summarize the current CRM performance"*).
+2. Responses stream in real time. Click the **Stop** button (square icon) at any time to cancel generation.
+3. Click any **Lead Card** below a response to open that student's profile (`/leads/[id]`). Action buttons under a response either navigate directly, run a quick query, or prefill the composer so you can type your own edits.
+4. When you ask the AI to schedule a follow-up or update a lead's status, it creates a **15-minute pending proposal card**. Review the details and click **Approve** to execute or **Reject** to discard—nothing changes in the CRM until you approve.
+
+### AI Message Generator (Lead Details & Follow-ups)
+
+1. Open a lead (`/leads/[id]`) and click **Draft message**, or choose **Draft AI message** from a follow-up row's action menu in `/follow-ups`.
+2. Select **Channel** (`WhatsApp` or `Email`), **Purpose**, **Tone**, **Language**, and any optional instructions, then click **Generate draft**.
+3. Edit the generated text as needed, **Copy** it to send manually, or **Save draft** to store it for later. Saving or copying a draft never marks it as sent or adds an activity entry.
