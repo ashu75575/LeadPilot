@@ -62,7 +62,11 @@ function normalizeMarkdownTables(raw: string): string {
 }
 
 function isSafeInternalHref(href: string): boolean {
-  return href.startsWith("/") && !href.startsWith("//");
+  return (
+    href.startsWith("/") &&
+    !href.startsWith("//") &&
+    !href.startsWith("/proposals/")
+  );
 }
 
 function safeParseJson<T>(raw: string): T | null {
@@ -134,17 +138,39 @@ interface ActionsBlockData {
     label?: string;
     href?: string;
     prompt?: string;
+    prefill?: string;
     variant?: "default" | "outline" | "secondary";
   }>;
+}
+
+const INPUT_REQUIRED_PROMPT_RE =
+  /^(provide|specify|enter|tell|share|describe)\b|\b(additional changes|further changes|edit (the )?(message |whatsapp |email )?draft)\b/i;
+
+function humanizePrefill(rawPrefill: string, label?: string): string {
+  const trimmed = rawPrefill.trim();
+  if (/^(propose_|get_|search_)[a-z_]+/i.test(trimmed)) {
+    if (/propose_create_followup/i.test(trimmed)) {
+      return label
+        ? `${label} for tomorrow at `
+        : "Schedule a follow-up for ";
+    }
+    if (/propose_update_lead_status/i.test(trimmed)) {
+      return label ? `${label} to ` : "Update lead status to ";
+    }
+    return label ? `${label}: ` : "";
+  }
+  return trimmed;
 }
 
 function UiActionsBlock({
   raw,
   onPromptSelect,
+  onPrefillInput,
   isStreaming,
 }: {
   raw: string;
   onPromptSelect?: (prompt: string) => void;
+  onPrefillInput?: (text: string) => void;
   isStreaming?: boolean;
 }) {
   const parsed = safeParseJson<ActionsBlockData>(raw);
@@ -176,18 +202,52 @@ function UiActionsBlock({
             />
           );
         }
-        if (action.prompt && onPromptSelect) {
+        if (action.prefill && onPrefillInput) {
           return (
             <Button
               key={`${action.label}-${idx}`}
               type="button"
               size="sm"
               variant={variant}
-              onClick={() => onPromptSelect(action.prompt!)}
+              onClick={() =>
+                onPrefillInput(humanizePrefill(action.prefill!, action.label))
+              }
             >
               {action.label}
             </Button>
           );
+        }
+        if (action.prompt) {
+          // Route edit/input-required buttons to the composer instead of auto-sending vague prompts
+          const needsUserInput =
+            INPUT_REQUIRED_PROMPT_RE.test(action.label || "") ||
+            INPUT_REQUIRED_PROMPT_RE.test(action.prompt);
+          if (needsUserInput && onPrefillInput) {
+            return (
+              <Button
+                key={`${action.label}-${idx}`}
+                type="button"
+                size="sm"
+                variant={variant}
+                onClick={() => onPrefillInput("Revise the draft to: ")}
+              >
+                {action.label}
+              </Button>
+            );
+          }
+          if (onPromptSelect) {
+            return (
+              <Button
+                key={`${action.label}-${idx}`}
+                type="button"
+                size="sm"
+                variant={variant}
+                onClick={() => onPromptSelect(action.prompt!)}
+              >
+                {action.label}
+              </Button>
+            );
+          }
         }
         return null;
       })}
@@ -310,10 +370,12 @@ function UiChecklistBlock({ raw, isStreaming }: { raw: string; isStreaming?: boo
 export function AiRichContent({
   content,
   onPromptSelect,
+  onPrefillInput,
   isStreaming = false,
 }: {
   content: string;
   onPromptSelect?: (prompt: string) => void;
+  onPrefillInput?: (text: string) => void;
   isStreaming?: boolean;
 }) {
   const normalized = normalizeMarkdownTables(content);
@@ -432,6 +494,7 @@ export function AiRichContent({
                 <UiActionsBlock
                   raw={raw}
                   onPromptSelect={onPromptSelect}
+                  onPrefillInput={onPrefillInput}
                   isStreaming={isStreaming}
                 />
               );
@@ -447,6 +510,37 @@ export function AiRichContent({
             }
             if (lang === "ui-checklist") {
               return <UiChecklistBlock raw={raw} isStreaming={isStreaming} />;
+            }
+            // Fallback: if the model tagged a UI block as ```json (or untagged), detect and render it
+            if (lang === "json" || !lang) {
+              const maybeUi = safeParseJson<Record<string, unknown>>(raw);
+              if (maybeUi) {
+                if (Array.isArray(maybeUi.actions)) {
+                  return (
+                    <UiActionsBlock
+                      raw={raw}
+                      onPromptSelect={onPromptSelect}
+                      onPrefillInput={onPrefillInput}
+                      isStreaming={isStreaming}
+                    />
+                  );
+                }
+                if (Array.isArray(maybeUi.data)) {
+                  return <UiChartBlock raw={raw} isStreaming={isStreaming} />;
+                }
+                if (Array.isArray(maybeUi.options)) {
+                  return (
+                    <UiSelectBlock
+                      raw={raw}
+                      onPromptSelect={onPromptSelect}
+                      isStreaming={isStreaming}
+                    />
+                  );
+                }
+                if (Array.isArray(maybeUi.items)) {
+                  return <UiChecklistBlock raw={raw} isStreaming={isStreaming} />;
+                }
+              }
             }
             if (lang) {
               return (

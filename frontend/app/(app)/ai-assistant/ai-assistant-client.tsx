@@ -48,6 +48,7 @@ import {
   type AiMessage,
 } from "@/lib/ai-api";
 import { AiRichContent } from "./ai-rich-content";
+import { ActionProposalCard } from "@/components/ai/action-proposal-card";
 
 const SUGGESTED_PROMPTS = [
   "Summarize the current CRM performance",
@@ -72,6 +73,7 @@ export function AiAssistantClient() {
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const stickToBottomRef = useRef(true);
   const abortControllerRef = useRef<AbortController | null>(null);
   const streamBufferRef = useRef("");
@@ -136,6 +138,13 @@ export function AiAssistantClient() {
 
   function stopGenerating() {
     abortControllerRef.current?.abort();
+  }
+
+  function handlePrefillInput(text: string) {
+    setInput(text);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
   }
 
   async function selectConversation(id: string) {
@@ -226,6 +235,7 @@ export function AiAssistantClient() {
       content: "",
       toolMeta: [],
       structuredLeads: [],
+      proposals: [],
       status: "generating",
       createdAt: nowIso,
     };
@@ -279,6 +289,7 @@ export function AiAssistantClient() {
               status: event.data.status || "completed",
               toolMeta: event.data.toolCalls ?? msg.toolMeta,
               structuredLeads: event.data.structuredLeads ?? [],
+              proposals: event.data.proposals ?? [],
             }));
             loadConversations();
           } else if (event.type === "error") {
@@ -405,7 +416,7 @@ export function AiAssistantClient() {
                 LeadPilot AI Assistant
               </h1>
               <p className="truncate text-xs text-muted-foreground">
-                Read-only CRM assistant — grounded in live database records
+                Approval-gated CRM assistant — grounded in live database records
               </p>
             </div>
           </div>
@@ -524,6 +535,7 @@ export function AiAssistantClient() {
                           content={msg.content}
                           isStreaming={isStreamingMsg}
                           onPromptSelect={(prompt) => handleSend(prompt)}
+                          onPrefillInput={handlePrefillInput}
                         />
                       )
                     ) : (
@@ -561,6 +573,19 @@ export function AiAssistantClient() {
                           <Wrench className="size-3" />
                           {tool.name}
                         </Badge>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {msg.role === "assistant" &&
+                  msg.proposals &&
+                  msg.proposals.length > 0 ? (
+                    <div className="flex w-full flex-col gap-2">
+                      {msg.proposals.map((prop) => (
+                        <ActionProposalCard
+                          key={prop.id}
+                          initialProposal={prop}
+                        />
                       ))}
                     </div>
                   ) : null}
@@ -628,6 +653,7 @@ export function AiAssistantClient() {
         >
           <div className="flex items-end gap-2">
             <Textarea
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {

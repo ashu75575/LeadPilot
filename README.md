@@ -126,7 +126,18 @@ APP_TIMEZONE=Asia/Kolkata
 OPERATOR_NAME=Institute Operator
 OPERATOR_EMAIL=operator@example.com
 OPERATOR_PASSWORD=your-strong-password
+
+# Optional — LeadPilot AI (Groq)
+GROQ_API_KEY=your-groq-api-key
+GROQ_MODEL=openai/gpt-oss-120b
+AI_TEMPERATURE=0.2
+AI_MAX_COMPLETION_TOKENS=1024
+AI_REASONING_EFFORT=medium
+AI_TIMEOUT_MS=20000
+AI_MAX_TOOL_ITERATIONS=5
 ```
+
+> **Note:** Core CRM features remain fully operational if `GROQ_API_KEY` is omitted. AI endpoints return `503` gracefully until configured.
 
 **Frontend (`frontend/.env.local`):** Optional in local development (defaults to `http://localhost:5001` if omitted):
 

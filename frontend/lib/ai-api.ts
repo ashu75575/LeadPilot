@@ -21,6 +21,7 @@ export interface AiMessage {
   content: string;
   toolMeta?: AiToolCall[];
   structuredLeads?: AiStructuredLead[];
+  proposals?: AiActionProposal[];
   status?: AiMessageStatus;
   errorMessage?: string;
   createdAt: string;
@@ -44,6 +45,7 @@ export interface AiAssistantResponse {
   title: string;
   reply: string;
   structuredLeads: AiStructuredLead[];
+  proposals?: AiActionProposal[];
   toolCalls: AiToolCall[];
   model: string;
 }
@@ -93,6 +95,7 @@ export type AiStreamEvent =
         title: string;
         status: AiMessageStatus;
         structuredLeads: AiStructuredLead[];
+        proposals?: AiActionProposal[];
         toolCalls: AiToolCall[];
         model: string;
       };
@@ -345,4 +348,79 @@ export async function deleteAiMessageDraft(draftId: string): Promise<void> {
   await apiFetch<null>(`/api/v1/ai/messages/drafts/${draftId}`, {
     method: "DELETE",
   });
+}
+
+// --- Approval-Gated Action Proposals (Phase 5) ---
+
+export type ProposalActionType = "CREATE_FOLLOW_UP" | "UPDATE_LEAD_STATUS";
+export type ProposalStatus =
+  | "pending"
+  | "executing"
+  | "executed"
+  | "rejected"
+  | "expired"
+  | "failed";
+
+export interface AiActionProposal {
+  id: string;
+  actionType: ProposalActionType;
+  source: "ai_assistant" | "recommendation";
+  conversationId: string | null;
+  recommendationId: string | null;
+  leadId: string;
+  leadName: string;
+  courseName: string;
+  originalValues: { status?: string } | null;
+  payload: {
+    leadId: string;
+    scheduledAt?: string;
+    communicationMethod?: string;
+    purpose?: string;
+    status?: string;
+    reason?: string;
+    reopenReason?: string;
+  };
+  status: ProposalStatus;
+  expiresAt: string;
+  executedAt: string | null;
+  executionResult: Record<string, unknown> | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export async function fetchAiProposals(
+  status?: ProposalStatus
+): Promise<AiActionProposal[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await apiFetch<{ items: AiActionProposal[] }>(
+    `/api/v1/ai/proposals${qs}`,
+    { cache: "no-store" }
+  );
+  return res.data?.items ?? [];
+}
+
+export async function approveAiProposal(
+  proposalId: string
+): Promise<AiActionProposal> {
+  const res = await apiFetch<{ proposal: AiActionProposal }>(
+    `/api/v1/ai/proposals/${proposalId}/approve`,
+    { method: "POST" }
+  );
+  if (!res.data?.proposal) {
+    throw new ApiError("Invalid proposal approval response", 500);
+  }
+  return res.data.proposal;
+}
+
+export async function rejectAiProposal(
+  proposalId: string
+): Promise<AiActionProposal> {
+  const res = await apiFetch<{ proposal: AiActionProposal }>(
+    `/api/v1/ai/proposals/${proposalId}/reject`,
+    { method: "POST" }
+  );
+  if (!res.data?.proposal) {
+    throw new ApiError("Invalid proposal rejection response", 500);
+  }
+  return res.data.proposal;
 }
