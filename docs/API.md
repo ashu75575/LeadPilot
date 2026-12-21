@@ -340,3 +340,41 @@ Returns paginated `items` (with hydrated `actor: { id, name }`) and `pagination`
 ### `POST /api/v1/leads/:leadId/activities`
 
 Records a manual communication entry (`type`: `CALL` | `WHATSAPP` | `EMAIL` | `MEETING` | `NOTE`, `description`: 1–2000 chars). Returns `201 Created` with `{ activity }`.
+
+---
+
+## Agentic AI (`/api/v1/ai`)
+
+All endpoints require operator authentication and are rate-limited (`20` requests per `10` minutes per operator; `POST /messages/generate` has a tighter `10` requests per `10` minutes limit). Returns `503` if `GROQ_API_KEY` is not configured.
+
+### `GET /api/v1/ai/health`
+
+Returns `{ configured, model, registeredTools }` without exposing API credentials.
+
+### `POST /api/v1/ai/assistant`
+
+Sends a conversational message (`{ message, conversationId? }`) through the bounded Groq tool-calling loop and returns `{ conversationId, title, reply, structuredLeads, proposals, toolCalls, model }`.
+
+### `POST /api/v1/ai/assistant/stream`
+
+Server-Sent Events (SSE) endpoint (`Content-Type: text/event-stream`) accepting `{ message, conversationId? }`. Streams incremental `start`, `tool_start`, `tool_end`, `delta`, `done`, and `error` events, and aborts upstream Groq inference if the client disconnects.
+
+### `GET /api/v1/ai/conversations`
+
+Lists the authenticated operator's AI conversations (`items`).
+
+### `GET /api/v1/ai/conversations/:id` & `DELETE /api/v1/ai/conversations/:id`
+
+Retrieves or deletes a single conversation owned by the authenticated operator (`404` otherwise).
+
+### `POST /api/v1/ai/messages/generate`
+
+Generates a personalized WhatsApp or email draft (`{ leadId, channel, purpose, tone, language, instructions? }`) using `low` reasoning and returns `{ draft, lead, channel, purpose, tone, language, model }`.
+
+### `GET / POST / PATCH / DELETE /api/v1/ai/messages/drafts`
+
+Manages saved drafts in `ai_message_drafts` (`GET ?leadId=...`, `POST`, `PATCH /:id`, `DELETE /:id`). Never writes to `activities`.
+
+### `GET / POST /api/v1/ai/proposals` & `POST /api/v1/ai/proposals/:id/{approve,reject}`
+
+Lists, creates, approves, or rejects 15-minute approval-gated CRM write proposals (`CREATE_FOLLOW_UP`, `UPDATE_LEAD_STATUS`). Approval performs an atomic single-use claim, revalidates lead state, executes via `followups.js` / `leads.js`, and logs to `ai_action_audit_records` (`409` on replay/stale state, `410` on expiry).
