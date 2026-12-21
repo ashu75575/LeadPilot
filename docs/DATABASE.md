@@ -14,6 +14,11 @@ LeadPilot uses **MongoDB** via the official `mongodb` Node.js driver (v7) withou
 | `followups` | Scheduled follow-up tasks linked to leads |
 | `activities` | Append-only chronological audit & communication log per lead |
 | `appsettings` | Optional settings document (`preferences.timezone`) read by [timezone.js](../backend/src/utils/timezone.js) |
+| `ai_conversations` | Operator-scoped AI Assistant multi-turn conversations |
+| `ai_message_drafts` | Saved AI-generated WhatsApp/email drafts per lead |
+| `ai_action_proposals` | 15-minute approval-gated AI write proposals (`CREATE_FOLLOW_UP`, `UPDATE_LEAD_STATUS`) |
+| `ai_action_audit_records` | Audit log of AI tool calls, proposal approvals/rejections, and executions |
+| `ai_recommendations` | Indexed collection reserved for Phase 4 Autonomous Follow-up Agent |
 
 ---
 
@@ -167,6 +172,13 @@ Defined in `ensureIndexes` ([backend/src/config/db.js](../backend/src/config/db.
 | `followups` | `{ status: 1, scheduledAt: 1 }` | — | Overdue, due-today, upcoming queue queries |
 | `followups` | `{ leadId: 1, scheduledAt: 1 }` | — | Per-lead next follow-up lookup |
 | `activities` | `{ leadId: 1, createdAt: -1 }` | — | Chronological lead timeline |
+| `ai_conversations` | `{ operatorId: 1, updatedAt: -1 }` | — | Operator conversation history listing |
+| `ai_recommendations` | `{ status: 1, createdAt: -1 }` | — | Active recommendation queries (Phase 4) |
+| `ai_recommendations` | `{ leadId: 1, status: 1 }` | — | Per-lead duplicate prevention (Phase 4) |
+| `ai_recommendations` | `{ expiresAt: 1 }` | — | Expiration queries (Phase 4) |
+| `ai_message_drafts` | `{ leadId: 1, createdAt: -1 }` | — | Saved drafts per lead |
+| `ai_action_proposals` | `{ operatorId: 1, status: 1, expiresAt: 1 }` | — | Pending/expired proposal lookup |
+| `ai_action_audit_records` | `{ operatorId: 1, createdAt: -1 }` | — | AI action audit trail |
 
 ## Relationships
 
