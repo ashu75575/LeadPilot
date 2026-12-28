@@ -7,10 +7,11 @@ function hashSessionToken(rawToken) {
 }
 
 function getSessionCookieOptions() {
+  const isProd = env.nodeEnv === 'production';
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.nodeEnv === 'production',
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
     path: '/',
   };
 }

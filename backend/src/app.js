@@ -15,6 +15,7 @@ const { router: aiRoutes } = require('./modules/ai');
 
 function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(
