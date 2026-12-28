@@ -17,8 +17,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || "https://app-lead-pilot.vercel.app"
+  ),
   title: "LeadPilot",
-  description: "An open-source, AI-powered lead management system for small businesses.",
+  description:
+    "An open-source, AI-powered lead management system for small businesses.",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var k="leadpilot-theme";var t=localStorage.getItem(k);var d=t==="dark"?true:t==="system"?window.matchMedia("(prefers-color-scheme: dark)").matches:false;document.documentElement.classList.toggle("dark",d);var m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute("content",t==="system"?"light dark":(d?"dark":"light"));}catch(e){document.documentElement.classList.remove("dark");}})();`;
