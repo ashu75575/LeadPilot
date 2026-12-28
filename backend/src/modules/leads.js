@@ -1,5 +1,6 @@
 const express = require('express');
 const { ObjectId } = require('mongodb');
+const { env } = require('../config/env');
 const { getDb, runInTransaction } = require('../config/db');
 const {
   LEAD_STATUS,
@@ -1771,6 +1772,13 @@ router.post('/:id/restore', async (req, res, next) => {
 
 router.delete('/:id', async (req, res, next) => {
   try {
+    if (env.demoMode) {
+      return res.status(403).json({
+        success: false,
+        message: 'Permanent lead deletion is disabled in demo mode.',
+        errors: [],
+      });
+    }
     await deleteLead(req.params.id);
     return res.status(200).json({
       success: true,

@@ -11,6 +11,10 @@ const env = {
   sessionCookieName: process.env.SESSION_COOKIE_NAME || 'leadpilot_session',
   sessionTtlHours: Number(process.env.SESSION_TTL_HOURS) || 24,
   appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
+  demoMode: process.env.DEMO_MODE === 'true',
+  demoOperatorEmail: (process.env.DEMO_OPERATOR_EMAIL || '')
+    .trim()
+    .toLowerCase(),
   groqApiKey: process.env.GROQ_API_KEY || '',
   groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
   aiTemperature: Number(process.env.AI_TEMPERATURE ?? 0.2),

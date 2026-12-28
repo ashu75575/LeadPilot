@@ -97,6 +97,46 @@ async function loginOperator({ email, password }) {
   };
 }
 
+async function loginDemoOperator() {
+  if (!env.demoMode || !env.demoOperatorEmail) {
+    return null;
+  }
+
+  const db = getDb();
+  const operator = await db.collection('users').findOne({
+    email: env.demoOperatorEmail,
+    isActive: true,
+  });
+
+  if (!operator) {
+    return null;
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(
+    now.getTime() + env.sessionTtlHours * 60 * 60 * 1000
+  );
+
+  await db.collection('sessions').insertOne({
+    userId: operator._id,
+    tokenHash,
+    createdAt: now,
+    expiresAt,
+  });
+
+  return {
+    token: rawToken,
+    expiresAt,
+    operator: {
+      id: operator._id.toString(),
+      name: operator.name,
+      email: operator.email,
+    },
+  };
+}
+
 async function logoutSession(rawToken) {
   if (!rawToken || typeof rawToken !== 'string') {
     return;
@@ -160,6 +200,64 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
   }
 });
 
+const demoRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many demo login attempts. Please try again later.',
+    errors: [],
+  },
+});
+
+router.get('/demo-status', (_req, res) => {
+  return res.status(200).json({
+    success: true,
+    message: 'Demo status',
+    data: {
+      demoMode: env.demoMode && Boolean(env.demoOperatorEmail),
+    },
+  });
+});
+
+router.post('/demo', demoRateLimiter, async (_req, res, next) => {
+  try {
+    if (!env.demoMode || !env.demoOperatorEmail) {
+      return res.status(403).json({
+        success: false,
+        message: 'Demo mode is not enabled on this deployment.',
+        errors: [],
+      });
+    }
+
+    const result = await loginDemoOperator();
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: 'Demo operator account is not provisioned yet.',
+        errors: [],
+      });
+    }
+
+    res.cookie(env.sessionCookieName, result.token, {
+      ...getSessionCookieOptions(),
+      expires: result.expiresAt,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Signed in to demo workspace',
+      data: {
+        operator: result.operator,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/logout', async (req, res, next) => {
   try {
     const rawToken = req.cookies?.[env.sessionCookieName];
@@ -192,5 +290,6 @@ module.exports = {
   hashPassword,
   verifyPassword,
   loginOperator,
+  loginDemoOperator,
   logoutSession,
 };
