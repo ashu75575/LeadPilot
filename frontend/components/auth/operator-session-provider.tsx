@@ -66,6 +66,7 @@ export function OperatorSessionProvider({ children }: { children: ReactNode }) {
   const handleSessionSuccess = useCallback((current: Operator) => {
     setOperator(current);
     setErrorMessage(null);
+    setSigningOut(false);
     setLoading(false);
   }, []);
 
@@ -98,6 +99,10 @@ export function OperatorSessionProvider({ children }: { children: ReactNode }) {
     try {
       await logoutOperator();
     } finally {
+      setOperator(null);
+      setErrorMessage(null);
+      setLoading(true);
+      setSigningOut(false);
       router.replace("/login");
     }
   }, [router]);

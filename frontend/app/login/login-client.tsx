@@ -77,6 +77,9 @@ export function LoginClient() {
       })
       .catch(() => {
         if (active) {
+          setSubmitting(false);
+          setDemoLoading(false);
+          setErrorMessage(null);
           setCheckingSession(false);
         }
       });
