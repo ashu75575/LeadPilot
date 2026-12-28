@@ -7,6 +7,7 @@ This guide explains how an institute operator uses LeadPilot for daily admission
 1. Navigate to `/login` (unauthenticated visits to protected pages redirect to `/login`).
 2. Enter your provisioned operator **Email** and **Password**, then click **Sign in**.
    - Use the eye icon to toggle password visibility; a Caps Lock indicator warns if Caps Lock is active.
+   - If demo mode is enabled on the deployment, click **Explore with demo account** to enter the demo workspace (permanent lead deletion is disabled in demo mode).
 3. Upon successful sign-in, you are redirected to `/dashboard`.
 4. To sign out, click the sign-out control in the navigation sidebar/header, which clears your session cookie and returns you to `/login`.
 

@@ -39,25 +39,28 @@ Defined in `getSessionCookieOptions()` ([requireAuth.js](../backend/src/middlewa
 | --- | --- |
 | Name | `env.sessionCookieName` (`leadpilot_session` default) |
 | `httpOnly` | `true` (not accessible to client-side JavaScript) |
-| `sameSite` | `'lax'` |
+| `sameSite` | `'none'` when `NODE_ENV === 'production'`, `'lax'` otherwise |
 | `secure` | `true` when `NODE_ENV === 'production'`, `false` otherwise |
 | `path` | `'/'` |
 | `expires` | `now + SESSION_TTL_HOURS * 60 * 60 * 1000` |
 
-## 5. Login Rate Limiting
+## 5. Login Rate Limiting & Demo Mode
 
-`POST /api/v1/auth/login` uses `express-rate-limit` ([auth.js](../backend/src/modules/auth.js#L105-L115)):
-
-- **Window:** 15 minutes (`15 * 60 * 1000` ms)
-- **Limit:** 10 requests per IP per window
-- **Headers:** `standardHeaders: true`, `legacyHeaders: false`
-- **Response on limit:** `429 Too Many Requests` with `{ success: false, message: 'Too many login attempts. Please try again later.', errors: [] }`.
+- **`POST /api/v1/auth/login`** uses `express-rate-limit` ([auth.js](../backend/src/modules/auth.js#L154-L164)):
+  - **Window:** 15 minutes (`15 * 60 * 1000` ms)
+  - **Limit:** 10 requests per IP per window
+  - **Headers:** `standardHeaders: true`, `legacyHeaders: false`
+  - **Response on limit:** `429 Too Many Requests` with `{ success: false, message: 'Too many login attempts. Please try again later.', errors: [] }`.
+- **Demo Mode (`GET /api/v1/auth/demo-status`, `POST /api/v1/auth/demo`):**
+  - Enabled only when `DEMO_MODE=true` and `DEMO_OPERATOR_EMAIL` matches an active user in `users`.
+  - `POST /api/v1/auth/demo` is rate-limited to **20 requests per 15 minutes** per IP.
+  - When `DEMO_MODE=true`, `DELETE /api/v1/leads/:id` is blocked with `403 Forbidden`.
 
 ## 6. CORS & CSRF Origin Protection
 
-- **CORS ([app.js](../backend/src/app.js#L19-L26)):** Configured with `credentials: true` and an origin callback using `isAllowedOrigin(origin)` from [requireAuth.js](../backend/src/middleware/requireAuth.js).
-- **Allowed Origins (`getAllowedOrigins`):** Allows `env.frontendUrl` (`http://localhost:3000` default). When `NODE_ENV !== 'production'`, if `FRONTEND_URL` uses `localhost` or `127.0.0.1`, the paired loopback hostname on the same port is also allowed.
-- **CSRF Origin Check (`verifyCsrfOrigin`):** Applied globally in [app.js](../backend/src/app.js#L29). For all mutating HTTP methods (everything except `GET`, `HEAD`, `OPTIONS`), if an `Origin` header is present and `!isAllowedOrigin(origin)`, the server immediately returns `403 Forbidden` (`Forbidden origin`).
+- **Proxy Trust:** `app.set('trust proxy', 1)` in [app.js](../backend/src/app.js#L18) ensures secure cookies and rate-limiting client IPs work accurately behind reverse proxies (e.g., Render).
+- **CORS ([app.js](../backend/src/app.js#L21-L26)):** Configured with `credentials: true` and `origin: env.frontendUrl` (trailing slashes stripped in [env.js](../backend/src/config/env.js#L6-L9)).
+- **CSRF Origin Check (`verifyCsrfOrigin`):** Applied globally in [app.js](../backend/src/app.js#L29). For all mutating HTTP methods (everything except `GET`, `HEAD`, `OPTIONS`), if an `Origin` header is present and `origin !== env.frontendUrl`, the server immediately returns `403 Forbidden` (`Forbidden origin`).
 
 ## 7. HTTP Security Headers, Payload Limits & Error Handling
 

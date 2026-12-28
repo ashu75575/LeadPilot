@@ -1,6 +1,6 @@
 # Features
 
-This document describes the modules implemented in LeadPilot (Version 1) and distinguishes implemented behaviour from planned enhancements.
+This document describes the modules implemented in LeadPilot (Version 1) and distinguishes implemented behavior from planned enhancements.
 
 ## Implemented Modules
 
@@ -9,6 +9,7 @@ This document describes the modules implemented in LeadPilot (Version 1) and dis
 - **Purpose:** Restricts access to a single provisioned institute operator.
 - **Implemented:**
   - Email + password login (`POST /api/v1/auth/login`) with client-side and server-side validation.
+  - Optional demo workspace sign-in (`GET /api/v1/auth/demo-status`, `POST /api/v1/auth/demo`) when `DEMO_MODE=true` and `DEMO_OPERATOR_EMAIL` is set; disables permanent lead deletion (`403 Forbidden`).
   - Session persistence via `httpOnly` cookie (`GET /api/v1/auth/me` on app mount).
   - Sign-out (`POST /api/v1/auth/logout`) that deletes the server session and clears the cookie.
   - Operator provisioning via CLI (`npm run seed:operator` in `backend/`).

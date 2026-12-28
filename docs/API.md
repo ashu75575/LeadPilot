@@ -97,6 +97,44 @@ Authenticates the operator and sets an `httpOnly` session cookie. Rate-limited t
 
 **Errors:** `400` (invalid email or missing/long password), `401` (`Invalid email or password`), `429` (too many login attempts).
 
+### `GET /api/v1/auth/demo-status`
+
+Unauthenticated. Returns whether demo sign-in is enabled on the deployment (`DEMO_MODE=true` and `DEMO_OPERATOR_EMAIL` configured).
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "message": "Demo status",
+  "data": {
+    "demoMode": true
+  }
+}
+```
+
+### `POST /api/v1/auth/demo`
+
+Creates an operator session for `DEMO_OPERATOR_EMAIL` and sets an `httpOnly` session cookie. Rate-limited to 20 requests per 15 minutes per IP.
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "message": "Signed in to demo workspace",
+  "data": {
+    "operator": {
+      "id": "6b1843f1187f1e490d691ead",
+      "name": "Institute Operator",
+      "email": "demo@example.com"
+    }
+  }
+}
+```
+
+**Errors:** `403` (demo mode disabled), `404` (demo operator account not provisioned), `429` (too many demo login attempts).
+
 ### `POST /api/v1/auth/logout`
 
 Deletes the current session from MongoDB (if present) and clears the session cookie.
@@ -277,7 +315,7 @@ Restores an archived lead (`isArchived: false`) and logs `LEAD_RESTORED`. Return
 
 ### `DELETE /api/v1/leads/:id`
 
-Permanently deletes a lead and all associated `followups` and `activities` inside a transaction.
+Permanently deletes a lead and all associated `followups` and `activities` inside a transaction. Returns `403 Forbidden` when `DEMO_MODE=true` (`Permanent lead deletion is disabled in demo mode.`).
 
 ---
 

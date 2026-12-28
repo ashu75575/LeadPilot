@@ -14,7 +14,8 @@ flowchart LR
 ## Frontend Structure (`frontend/`)
 
 - **App Router (`app/`):**
-  - `app/login/` — Public operator sign-in page (`LoginClient`).
+  - `app/page.tsx` — Public LeadPilot landing page (`/`) with interactive product/AI proposal demos (`components/landing/*`) and Open Graph screenshots (`public/screenshots/*`).
+  - `app/login/` — Public operator & demo sign-in page (`LoginClient`).
   - `app/(app)/` — Authenticated application shell (`AppShell`, `AppSidebar`, `AppHeader`) wrapping:
     - `dashboard/` — Operational metrics, pipeline status bar, recent activity, and follow-up queue.
     - `leads/` and `leads/[id]/` — Lead directory, filters, creation/edit dialogs, status transition modal, and per-lead detail/timeline page.
@@ -32,9 +33,9 @@ flowchart LR
 
 - **Entrypoint & App Factory:**
   - `server.js` — Connects to MongoDB, starts the Express HTTP server on `env.port` (`5001` default), and handles graceful `SIGINT`/`SIGTERM` shutdown.
-  - `app.js` — Configures `helmet`, `cors`, `express.json({ limit: '100kb' })`, `cookieParser`, `verifyCsrfOrigin`, health endpoints, `/api/v1/*` routers, `notFoundHandler`, and `errorHandler`.
+  - `app.js` — Sets `trust proxy` (`1`), and configures `helmet`, `cors`, `express.json({ limit: '100kb' })`, `cookieParser`, `verifyCsrfOrigin`, health endpoints, `/api/v1/*` routers, `notFoundHandler`, and `errorHandler`.
 - **Single-File Domain Modules (`modules/`):**
-  Each module collocates its input validation, business/database service logic, and Express router in one file:
+  Each module co-locates its input validation, business/database service logic, and Express router in one file:
   - `modules/auth.js` — Login validation, Argon2id hashing/verification, session creation/deletion, `/api/v1/auth/*` routes.
   - `modules/leads.js` — Catalog defaults, duplicate mobile lookup, CRUD, status transitions, archive/restore/delete, `/api/v1/leads/*` routes.
   - `modules/followups.js` — Scheduling, editing, completing, rescheduling, cancelling, view filtering, `/api/v1/followups/*` routes.
@@ -44,7 +45,7 @@ flowchart LR
 - **Infrastructure:**
   - `config/env.js` — Environment variable defaults and parsing.
   - `config/db.js` — `MongoClient` singleton, `ensureIndexes`, `runInTransaction`, `pingDatabase`.
-  - `middleware/requireAuth.js` — Session token hashing, cookie options, `isAllowedOrigin`, `verifyCsrfOrigin`, `requireAuth`.
+  - `middleware/requireAuth.js` — Session token hashing, environment-aware cookie options (`SameSite=None; Secure` in production), `verifyCsrfOrigin`, `requireAuth`.
   - `middleware/errorHandler.js` — Standardized JSON error responses.
   - `utils/http.js` & `utils/timezone.js` — `createHttpError`, `parseObjectId`, `normalizeMobile`, and `Intl.DateTimeFormat`-based timezone boundary calculations.
 

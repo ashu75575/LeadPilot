@@ -90,9 +90,11 @@ leadpilot/
 ├── frontend/
 │   ├── app/
 │   │   ├── (app)/           # Authenticated routes: dashboard, leads, follow-ups, reports, ai-assistant, settings
-│   │   └── login/           # Operator sign-in page
-│   ├── components/          # UI primitives, app shell, AI, lead & follow-up dialogs
+│   │   ├── login/           # Operator & demo sign-in page
+│   │   └── page.tsx         # Public LeadPilot landing page (/)
+│   ├── components/          # UI primitives, app shell, landing, AI, lead & follow-up dialogs
 │   ├── lib/                 # Typed API clients & timezone formatting
+│   ├── public/screenshots/  # Landing page & Open Graph screenshots
 │   ├── .env.example
 │   └── package.json
 ├── docs/                    # Project documentation
@@ -129,6 +131,10 @@ APP_TIMEZONE=Asia/Kolkata
 OPERATOR_NAME=Institute Operator
 OPERATOR_EMAIL=operator@example.com
 OPERATOR_PASSWORD=your-strong-password
+
+# Optional — Demo Mode
+DEMO_MODE=false
+DEMO_OPERATOR_EMAIL=
 
 # Optional — LeadPilot AI (Groq)
 GROQ_API_KEY=your-groq-api-key
@@ -196,9 +202,10 @@ cd frontend && npm run typecheck && npm run lint
 ## Security Overview
 
 - **Password Hashing:** Argon2id (`argon2.argon2id`) via `argon2`.
-- **Sessions:** Opaque 32-byte random tokens stored as SHA-256 hashes in MongoDB with a TTL expiration index; delivered in `httpOnly`, `sameSite: "lax"` cookies (`secure: true` in production).
-- **Rate Limiting:** `POST /api/v1/auth/login` is limited to 10 requests per 15-minute window per IP.
-- **Origin / CSRF Protection:** Non-GET/HEAD/OPTIONS requests with an `Origin` header are validated against `FRONTEND_URL` (plus `127.0.0.1` on the same port in non-production).
+- **Sessions:** Opaque 32-byte random tokens stored as SHA-256 hashes in MongoDB with a TTL expiration index; delivered in `httpOnly` cookies (`sameSite: "none"; secure: true` in production, `sameSite: "lax"` in development).
+- **Rate Limiting:** `POST /api/v1/auth/login` is limited to 10 requests and `POST /api/v1/auth/demo` to 20 requests per 15-minute window per IP.
+- **Origin / CSRF Protection:** Non-GET/HEAD/OPTIONS requests with an `Origin` header must match `FRONTEND_URL` (trailing slashes stripped).
+- **Demo Mode Guard:** When `DEMO_MODE=true`, permanent lead deletion (`DELETE /api/v1/leads/:id`) returns `403 Forbidden`.
 - **Headers & Body Limits:** `helmet` security headers and `100kb` JSON body limit.
 
 See [Authentication & Security](docs/AUTHENTICATION.md) for full details.
