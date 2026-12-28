@@ -13,6 +13,7 @@ import {
 import {
   ApiError,
   fetchCurrentOperator,
+  loginDemoOperator,
   loginOperator,
 } from "@/lib/api";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -62,6 +63,7 @@ export function LoginClient() {
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -117,6 +119,25 @@ export function LoginClient() {
         );
       }
       setSubmitting(false);
+    }
+  }
+
+  async function handleDemoSignIn() {
+    if (submitting || demoLoading) return;
+    setErrorMessage(null);
+    setDemoLoading(true);
+    try {
+      await loginDemoOperator();
+      router.replace("/dashboard");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage(
+          "Unable to reach the authentication service. Please try again."
+        );
+      }
+      setDemoLoading(false);
     }
   }
 
@@ -358,7 +379,7 @@ export function LoginClient() {
 
               <Button
                 type="submit"
-                aria-disabled={submitting}
+                aria-disabled={submitting || demoLoading}
                 className="mt-2 h-11 w-full rounded-lg bg-primary text-sm font-medium text-primary-foreground hover:bg-primary-hover"
               >
                 {submitting ? (
@@ -371,6 +392,32 @@ export function LoginClient() {
                   </>
                 ) : (
                   "Sign in"
+                )}
+              </Button>
+
+              <div className="my-1 flex items-center gap-3">
+                <span className="h-px flex-1 bg-border" />
+                <span className="text-xs text-muted-foreground">or</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleDemoSignIn}
+                disabled={submitting || demoLoading}
+                className="h-11 w-full rounded-lg text-sm font-medium"
+              >
+                {demoLoading ? (
+                  <>
+                    <Loader2
+                      className="animate-spin"
+                      data-icon="inline-start"
+                    />
+                    Opening demo…
+                  </>
+                ) : (
+                  "Explore with demo account"
                 )}
               </Button>
             </form>

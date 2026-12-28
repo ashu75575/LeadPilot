@@ -107,3 +107,28 @@ export async function logoutOperator(): Promise<void> {
     method: "POST",
   });
 }
+
+export async function fetchDemoStatus(): Promise<boolean> {
+  try {
+    const response = await apiFetch<{ demoMode: boolean }>(
+      "/api/v1/auth/demo-status",
+      { cache: "no-store" }
+    );
+    return Boolean(response.data?.demoMode);
+  } catch {
+    return false;
+  }
+}
+
+export async function loginDemoOperator(): Promise<Operator> {
+  const response = await apiFetch<{ operator: Operator }>(
+    "/api/v1/auth/demo",
+    {
+      method: "POST",
+    }
+  );
+  if (!response.data?.operator) {
+    throw new ApiError("Invalid demo session response", 500);
+  }
+  return response.data.operator;
+}
