@@ -818,6 +818,8 @@ async function listLeads({
   eligibleOnly = false,
   createdFrom = null,
   createdTo = null,
+  lostFrom = null,
+  lostTo = null,
   sort = 'createdAt_desc',
   page = 1,
   limit = 20,
@@ -851,16 +853,28 @@ async function listLeads({
   if (sourceId) {
     filter['source.sourceId'] = parseObjectId(sourceId, 'sourceId');
   }
-  if (createdFrom || createdTo) {
+  if (createdFrom || createdTo || lostFrom || lostTo) {
     const timezone = await getBusinessTimezone(db);
-    const { startUtc, endExclusiveUtc } = getDateRangeBoundsUtc(
-      createdFrom,
-      createdTo,
-      timezone
-    );
-    filter.createdAt = {};
-    if (startUtc) filter.createdAt.$gte = startUtc;
-    if (endExclusiveUtc) filter.createdAt.$lt = endExclusiveUtc;
+    if (createdFrom || createdTo) {
+      const { startUtc, endExclusiveUtc } = getDateRangeBoundsUtc(
+        createdFrom,
+        createdTo,
+        timezone
+      );
+      filter.createdAt = {};
+      if (startUtc) filter.createdAt.$gte = startUtc;
+      if (endExclusiveUtc) filter.createdAt.$lt = endExclusiveUtc;
+    }
+    if (lostFrom || lostTo) {
+      const { startUtc, endExclusiveUtc } = getDateRangeBoundsUtc(
+        lostFrom,
+        lostTo,
+        timezone
+      );
+      filter.lostAt = {};
+      if (startUtc) filter.lostAt.$gte = startUtc;
+      if (endExclusiveUtc) filter.lostAt.$lt = endExclusiveUtc;
+    }
   }
 
   const trimmed = typeof search === 'string' ? search.trim() : '';
