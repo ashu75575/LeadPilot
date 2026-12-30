@@ -415,6 +415,66 @@
     );
 }
 
+/* Scoped tokens for the AI Assistant workspace:
+   Inherits existing light-mode tokens; maps requested slate-green palette in dark mode. */
+.ai-workspace {
+  font-family: var(--font-figtree), var(--font-sans), sans-serif;
+  --ai-bg: var(--background);
+  --ai-surface: var(--card);
+  --ai-surface-raised: var(--secondary);
+  --ai-border: var(--border);
+  --ai-border-strong: var(--input);
+  --ai-text: var(--foreground);
+  --ai-muted: var(--muted-foreground);
+  --ai-accent: var(--primary);
+  --ai-accent-hover: var(--primary-hover);
+  --ai-accent-fg: var(--primary-foreground);
+  --ai-amber: var(--status-warning-fg);
+  --ai-amber-bg: var(--status-warning-bg);
+  --ai-amber-border: var(--status-warning-border);
+  font-size: 15px;
+  background-color: var(--ai-bg);
+  color: var(--ai-text);
+}
+
+.dark .ai-workspace {
+  --ai-bg: #000000;
+  --ai-surface: #0a0a0a;
+  --ai-surface-raised: #141414;
+  --ai-border: #1f1f1f;
+  --ai-border-strong: #262626;
+  --ai-text: #e6ecea;
+  --ai-muted: #9aa8a5;
+  --ai-accent: #5ec4b6;
+  --ai-accent-hover: #7ad3c7;
+  --ai-accent-fg: #000000;
+  --ai-amber: #f0b45a;
+  --ai-amber-bg: rgb(240 180 90 / 0.12);
+  --ai-amber-border: rgb(240 180 90 / 0.3);
+  --background: #000000;
+  --card: #0a0a0a;
+  --popover: #0a0a0a;
+  --border: #1f1f1f;
+  --input: #262626;
+  --foreground: #e6ecea;
+  --muted-foreground: #9aa8a5;
+  --primary: #5ec4b6;
+  --primary-hover: #7ad3c7;
+  --primary-foreground: #000000;
+  --secondary: #141414;
+  --accent: #141414;
+  --accent-foreground: #e6ecea;
+  --muted: #141414;
+  --ring: rgb(94 196 182 / 0.45);
+  --scrollbar-track: #000000;
+  --scrollbar-thumb: #262626;
+}
+
+.ai-workspace ::selection {
+  background-color: rgb(94 196 182 / 0.25);
+  color: var(--ai-text);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lp-benefit-card:hover {
     transform: none;
