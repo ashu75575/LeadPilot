@@ -7,6 +7,133 @@ export interface AiStructuredLead {
   sourceName: string;
   status: string | null;
   priority: string | null;
+  createdAt?: string | null;
+  lostAt?: string | null;
+  lossDateSource?: "lostAt" | "activity" | "unknown" | null;
+  lossReason?: string | null;
+  lossRemarks?: string | null;
+  isArchived?: boolean;
+}
+
+export interface AiStructuredDateRange {
+  preset: string | null;
+  fromDate: string | null;
+  toDate: string | null;
+  timezone: string;
+  label: string;
+}
+
+export interface AiRejectedLeadId {
+  id: string;
+  reason: string;
+}
+
+export interface AiStructuredResponse {
+  version: number;
+  heading: string;
+  finding: string;
+  statusFilter: string | null;
+  dateField: "lostAt" | "createdAt" | "all";
+  dateRange: AiStructuredDateRange;
+  sampleSize: number;
+  shownCount: number;
+  isTruncated: boolean;
+  excludedUnknownDateCount: number;
+  includeArchived: boolean;
+  smallSampleWarning: boolean;
+  leads: AiStructuredLead[];
+  rejectedLeadIds: AiRejectedLeadId[];
+}
+
+export function validateStructuredResponse(
+  raw: unknown
+): AiStructuredResponse | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.heading !== "string" || !obj.heading.trim()) return null;
+  if (typeof obj.finding !== "string") return null;
+  if (typeof obj.sampleSize !== "number" || !Number.isFinite(obj.sampleSize)) {
+    return null;
+  }
+  if (!Array.isArray(obj.leads)) return null;
+
+  const validLeads: AiStructuredLead[] = [];
+  for (const item of obj.leads) {
+    if (!item || typeof item !== "object") continue;
+    const l = item as Record<string, unknown>;
+    if (typeof l.id !== "string" || !l.id.trim()) continue;
+    validLeads.push({
+      id: l.id,
+      fullName:
+        typeof l.fullName === "string" && l.fullName.trim()
+          ? l.fullName
+          : "Unknown student",
+      courseName: typeof l.courseName === "string" ? l.courseName : "",
+      sourceName: typeof l.sourceName === "string" ? l.sourceName : "",
+      status: typeof l.status === "string" ? l.status : null,
+      priority: typeof l.priority === "string" ? l.priority : null,
+      createdAt: typeof l.createdAt === "string" ? l.createdAt : null,
+      lostAt: typeof l.lostAt === "string" ? l.lostAt : null,
+      lossDateSource:
+        l.lossDateSource === "lostAt" ||
+        l.lossDateSource === "activity" ||
+        l.lossDateSource === "unknown"
+          ? l.lossDateSource
+          : null,
+      lossReason: typeof l.lossReason === "string" ? l.lossReason : null,
+      lossRemarks: typeof l.lossRemarks === "string" ? l.lossRemarks : null,
+      isArchived: Boolean(l.isArchived),
+    });
+  }
+
+  const rawRange = (obj.dateRange ?? {}) as Record<string, unknown>;
+  return {
+    version: typeof obj.version === "number" ? obj.version : 1,
+    heading: obj.heading,
+    finding: obj.finding,
+    statusFilter: typeof obj.statusFilter === "string" ? obj.statusFilter : null,
+    dateField:
+      obj.dateField === "lostAt" ||
+      obj.dateField === "createdAt" ||
+      obj.dateField === "all"
+        ? obj.dateField
+        : "all",
+    dateRange: {
+      preset: typeof rawRange.preset === "string" ? rawRange.preset : null,
+      fromDate: typeof rawRange.fromDate === "string" ? rawRange.fromDate : null,
+      toDate: typeof rawRange.toDate === "string" ? rawRange.toDate : null,
+      timezone:
+        typeof rawRange.timezone === "string"
+          ? rawRange.timezone
+          : "Asia/Kolkata",
+      label:
+        typeof rawRange.label === "string"
+          ? rawRange.label
+          : "All recorded dates",
+    },
+    sampleSize: Math.max(0, Math.floor(obj.sampleSize)),
+    shownCount: validLeads.length,
+    isTruncated: Boolean(obj.isTruncated) || validLeads.length < obj.sampleSize,
+    excludedUnknownDateCount:
+      typeof obj.excludedUnknownDateCount === "number"
+        ? Math.max(0, Math.floor(obj.excludedUnknownDateCount))
+        : 0,
+    includeArchived: Boolean(obj.includeArchived),
+    smallSampleWarning:
+      typeof obj.smallSampleWarning === "boolean"
+        ? obj.smallSampleWarning
+        : obj.sampleSize > 0 && obj.sampleSize < 5,
+    leads: validLeads,
+    rejectedLeadIds: Array.isArray(obj.rejectedLeadIds)
+      ? obj.rejectedLeadIds.filter(
+          (r): r is AiRejectedLeadId =>
+            Boolean(r) &&
+            typeof r === "object" &&
+            typeof (r as AiRejectedLeadId).id === "string" &&
+            typeof (r as AiRejectedLeadId).reason === "string"
+        )
+      : [],
+  };
 }
 
 export interface AiToolCall {
@@ -21,6 +148,7 @@ export interface AiMessage {
   content: string;
   toolMeta?: AiToolCall[];
   structuredLeads?: AiStructuredLead[];
+  structuredResponse?: AiStructuredResponse | null;
   proposals?: AiActionProposal[];
   status?: AiMessageStatus;
   errorMessage?: string;
@@ -45,6 +173,7 @@ export interface AiAssistantResponse {
   title: string;
   reply: string;
   structuredLeads: AiStructuredLead[];
+  structuredResponse?: AiStructuredResponse | null;
   proposals?: AiActionProposal[];
   toolCalls: AiToolCall[];
   model: string;
@@ -87,6 +216,7 @@ export type AiStreamEvent =
   | { type: "start"; data: { conversationId: string | null } }
   | { type: "tool_start"; data: { name: string } }
   | { type: "tool_end"; data: { name: string; ok: boolean } }
+  | { type: "structured_result"; data: { structuredResponse: AiStructuredResponse } }
   | { type: "delta"; data: { content: string } }
   | {
       type: "done";
@@ -95,6 +225,7 @@ export type AiStreamEvent =
         title: string;
         status: AiMessageStatus;
         structuredLeads: AiStructuredLead[];
+        structuredResponse?: AiStructuredResponse | null;
         proposals?: AiActionProposal[];
         toolCalls: AiToolCall[];
         model: string;
@@ -123,6 +254,7 @@ function parseSseBlock(block: string): AiStreamEvent | null {
       eventName === "start" ||
       eventName === "tool_start" ||
       eventName === "tool_end" ||
+      eventName === "structured_result" ||
       eventName === "delta" ||
       eventName === "done" ||
       eventName === "error"
@@ -397,6 +529,29 @@ export async function fetchAiProposals(
     { cache: "no-store" }
   );
   return res.data?.items ?? [];
+}
+
+export async function createAiProposal(input: {
+  actionType: ProposalActionType;
+  conversationId?: string | null;
+  payload: AiActionProposal["payload"];
+}): Promise<AiActionProposal> {
+  const res = await apiFetch<{ proposal: AiActionProposal }>(
+    "/api/v1/ai/proposals",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        source: "ai_assistant",
+        conversationId: input.conversationId || null,
+        actionType: input.actionType,
+        payload: input.payload,
+      }),
+    }
+  );
+  if (!res.data?.proposal) {
+    throw new ApiError("Invalid proposal creation response", 500);
+  }
+  return res.data.proposal;
 }
 
 export async function approveAiProposal(

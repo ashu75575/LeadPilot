@@ -420,8 +420,8 @@ export function AiRichContent({
           ),
           hr: () => <Separator className="my-2.5" />,
           table: ({ children }) => (
-            <div className="my-2.5 overflow-hidden rounded-lg border bg-card">
-              <Table>{children}</Table>
+            <div className="my-2.5 w-full overflow-x-auto rounded-[10px] border bg-card">
+              <Table className="min-w-max">{children}</Table>
             </div>
           ),
           thead: ({ children }) => (

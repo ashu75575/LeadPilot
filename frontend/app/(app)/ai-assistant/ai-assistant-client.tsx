@@ -2,35 +2,31 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
-  ArrowUpRight,
+  ArrowRight,
+  BarChart3,
   History,
   Loader2,
+  Menu,
   MessageSquarePlus,
+  PhoneCall,
   Send,
-  Sparkles,
   Square,
   Trash2,
+  TrendingUp,
+  UserX,
   Wrench,
+  X,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -43,22 +39,89 @@ import {
   fetchAiConversations,
   fetchAiHealth,
   streamAssistantMessage,
+  validateStructuredResponse,
+  type AiActionProposal,
   type AiConversationSummary,
   type AiHealthData,
   type AiMessage,
+  type AiStructuredLead,
 } from "@/lib/ai-api";
-import { AiRichContent } from "./ai-rich-content";
+import {
+  fetchDashboardSummary,
+  type DashboardSummary,
+} from "@/lib/followups-api";
+import { useOpenMobileNav } from "@/components/app-shell/app-shell";
+import { AppHeaderAccountControls } from "@/components/app-shell/app-header";
 import { ActionProposalCard } from "@/components/ai/action-proposal-card";
+import { EvidencePanelContent } from "@/components/ai/evidence-panel";
+import { StructuredFindingView } from "@/components/ai/structured-finding-view";
+import { AiRichContent } from "./ai-rich-content";
 
-const SUGGESTED_PROMPTS = [
-  "Summarize the current CRM performance",
-  "Which leads have overdue follow-ups?",
-  "Show all interested leads",
-  "How many leads converted this month?",
-  "Which lead source has the highest conversion rate?",
+interface StartActionRow {
+  id: string;
+  label: string;
+  description: string;
+  prompt: string;
+  primary?: boolean;
+  icon: typeof PhoneCall;
+}
+
+const START_ACTIONS: StartActionRow[] = [
+  {
+    id: "overdue",
+    label: "Clear overdue calls",
+    description: "Inspect overdue follow-ups and draft pending call proposals",
+    prompt: "Which leads have overdue follow-ups? Show the records and suggest follow-up calls for my approval.",
+    primary: true,
+    icon: PhoneCall,
+  },
+  {
+    id: "interested",
+    label: "Move interested leads forward",
+    description: "Review active interested enquiries without a completed admission",
+    prompt: "Show all active interested leads and suggest next follow-ups for my approval.",
+    icon: TrendingUp,
+  },
+  {
+    id: "lost",
+    label: "Understand lost leads",
+    description: "Review lost records, loss dates, and recorded loss reasons",
+    prompt: "Show lost leads from the last 3 months (including archived) with their loss dates and loss reasons.",
+    icon: UserX,
+  },
+  {
+    id: "sources",
+    label: "Compare lead sources",
+    description: "Check 30-day enquiries and admissions across each source",
+    prompt: "Compare lead sources over the last 30 days by enquiries and admissions.",
+    icon: BarChart3,
+  },
 ];
 
+function computeStartHeadline(summary: DashboardSummary | null): string {
+  if (!summary) return "Check today’s leads and follow-ups";
+  const { pending, overdue, dueToday } = summary.followUps;
+  if (overdue > 0) {
+    if (pending > 0 && overdue === pending) {
+      return `All ${overdue} pending ${overdue === 1 ? "follow-up is" : "follow-ups are"} overdue.`;
+    }
+    return `${overdue} of ${pending} pending follow-ups ${overdue === 1 ? "is" : "are"} overdue.`;
+  }
+  if (dueToday > 0) {
+    return `${dueToday} pending ${dueToday === 1 ? "follow-up is" : "follow-ups are"} due today.`;
+  }
+  if (pending > 0) {
+    return `${pending} upcoming ${pending === 1 ? "follow-up" : "follow-ups"} scheduled.`;
+  }
+  const interested = summary.lifetime.byStatus?.INTERESTED ?? 0;
+  if (interested > 0) {
+    return `${interested} interested ${interested === 1 ? "lead is" : "leads are"} ready to move forward.`;
+  }
+  return "No pending follow-ups are overdue.";
+}
+
 export function AiAssistantClient() {
+  const openMobileNav = useOpenMobileNav();
   const [conversations, setConversations] = useState<AiConversationSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiMessage[]>([]);
@@ -71,6 +134,13 @@ export function AiAssistantClient() {
   const [health, setHealth] = useState<AiHealthData | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
+  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  const [selectedLead, setSelectedLead] = useState<AiStructuredLead | null>(null);
+  const [evidenceDrawerOpen, setEvidenceDrawerOpen] = useState(false);
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -78,7 +148,6 @@ export function AiAssistantClient() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const streamBufferRef = useRef("");
   const rafRef = useRef<number | null>(null);
-  const shouldReduceMotion = useReducedMotion();
 
   const cancelPendingRaf = useCallback(() => {
     if (rafRef.current !== null) {
@@ -92,9 +161,26 @@ export function AiAssistantClient() {
       const items = await fetchAiConversations();
       setConversations(items);
     } catch {
-      // Keep UI usable even if history fetch fails
+      // Non-blocking: workspace remains usable without history list
     } finally {
       setLoadingList(false);
+    }
+  }, []);
+
+  const loadDashboardFacts = useCallback(async () => {
+    setLoadingDashboard(true);
+    setDashboardError(null);
+    try {
+      const data = await fetchDashboardSummary("30d");
+      setDashboard(data);
+    } catch (err) {
+      setDashboardError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to load live CRM summary."
+      );
+    } finally {
+      setLoadingDashboard(false);
     }
   }, []);
 
@@ -115,6 +201,22 @@ export function AiAssistantClient() {
       .catch(() => {
         if (active) setHealth(null);
       });
+    fetchDashboardSummary("30d")
+      .then((data) => {
+        if (active) setDashboard(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setDashboardError(
+            err instanceof ApiError
+              ? err.message
+              : "Unable to load live CRM summary."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingDashboard(false);
+      });
     return () => {
       active = false;
       abortControllerRef.current?.abort();
@@ -122,12 +224,26 @@ export function AiAssistantClient() {
     };
   }, [cancelPendingRaf]);
 
-  // Smart auto-scroll: only scroll when user is already near the bottom
   useEffect(() => {
     if (stickToBottomRef.current) {
       bottomRef.current?.scrollIntoView({ behavior: sending ? "auto" : "smooth" });
     }
   }, [messages, sending, activeTool]);
+
+  // Select the first lead automatically when a new answer references leads
+  const referencedLeadsExist = messages.some(
+    (m) =>
+      m.role === "assistant" &&
+      ((m.structuredResponse?.leads?.length ?? 0) > 0 ||
+        (m.structuredLeads?.length ?? 0) > 0)
+  );
+
+  function handleSelectLead(lead: AiStructuredLead) {
+    setSelectedLead(lead);
+    if (typeof window !== "undefined" && window.innerWidth < 1280) {
+      setEvidenceDrawerOpen(true);
+    }
+  }
 
   function handleScroll() {
     const el = scrollContainerRef.current;
@@ -142,9 +258,7 @@ export function AiAssistantClient() {
 
   function handlePrefillInput(text: string) {
     setInput(text);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   async function selectConversation(id: string) {
@@ -153,10 +267,28 @@ export function AiAssistantClient() {
     setLoadingThread(true);
     setActiveId(id);
     setHistoryOpen(false);
+    setSelectedLead(null);
+    setEvidenceDrawerOpen(false);
     stickToBottomRef.current = true;
     try {
       const detail = await fetchAiConversation(id);
-      setMessages(detail.messages);
+      const normalized = detail.messages.map((m) => ({
+        ...m,
+        structuredResponse: m.structuredResponse
+          ? validateStructuredResponse(m.structuredResponse)
+          : null,
+      }));
+      setMessages(normalized);
+      // Pick the latest referenced lead for the evidence panel
+      for (let i = normalized.length - 1; i >= 0; i -= 1) {
+        const msg = normalized[i];
+        const firstLead =
+          msg.structuredResponse?.leads?.[0] || msg.structuredLeads?.[0];
+        if (firstLead) {
+          setSelectedLead(firstLead);
+          break;
+        }
+      }
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to load conversation."
@@ -171,9 +303,13 @@ export function AiAssistantClient() {
     stopGenerating();
     setActiveId(null);
     setMessages([]);
+    setSelectedLead(null);
+    setEvidenceDrawerOpen(false);
     setError(null);
     setHistoryOpen(false);
     stickToBottomRef.current = true;
+    loadDashboardFacts();
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   async function handleDelete(id: string) {
@@ -205,6 +341,22 @@ export function AiAssistantClient() {
     []
   );
 
+  const handleProposalUpdated = useCallback((updated: AiActionProposal) => {
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.proposals?.some((p) => p.id === updated.id)
+          ? {
+              ...msg,
+              proposals: msg.proposals.map((p) =>
+                p.id === updated.id ? updated : p
+              ),
+            }
+          : msg
+      )
+    );
+    loadDashboardFacts();
+  }, [loadDashboardFacts]);
+
   const flushStreamBuffer = useCallback(() => {
     rafRef.current = null;
     const chunk = streamBufferRef.current;
@@ -235,6 +387,7 @@ export function AiAssistantClient() {
       content: "",
       toolMeta: [],
       structuredLeads: [],
+      structuredResponse: null,
       proposals: [],
       status: "generating",
       createdAt: nowIso,
@@ -270,6 +423,19 @@ export function AiAssistantClient() {
                 { name: event.data.name, ok: event.data.ok },
               ],
             }));
+          } else if (event.type === "structured_result") {
+            const validated = validateStructuredResponse(
+              event.data.structuredResponse
+            );
+            if (validated) {
+              updateActiveAssistant((msg) => ({
+                ...msg,
+                structuredResponse: validated,
+              }));
+              if (validated.leads[0]) {
+                setSelectedLead(validated.leads[0]);
+              }
+            }
           } else if (event.type === "delta") {
             streamBufferRef.current += event.data.content;
             if (rafRef.current === null) {
@@ -283,14 +449,23 @@ export function AiAssistantClient() {
             if (event.data.conversationId) {
               setActiveId(event.data.conversationId);
             }
+            const validatedDone = event.data.structuredResponse
+              ? validateStructuredResponse(event.data.structuredResponse)
+              : null;
             updateActiveAssistant((msg) => ({
               ...msg,
               content: msg.content + remaining,
               status: event.data.status || "completed",
               toolMeta: event.data.toolCalls ?? msg.toolMeta,
               structuredLeads: event.data.structuredLeads ?? [],
+              structuredResponse: validatedDone ?? msg.structuredResponse ?? null,
               proposals: event.data.proposals ?? [],
             }));
+            const firstLead =
+              validatedDone?.leads?.[0] || event.data.structuredLeads?.[0];
+            if (firstLead) {
+              setSelectedLead(firstLead);
+            }
             loadConversations();
           } else if (event.type === "error") {
             receivedTerminalEvent = true;
@@ -353,344 +528,503 @@ export function AiAssistantClient() {
     }
   }
 
-  const historyList = (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Conversations</h2>
-        <Button size="sm" variant="outline" onClick={startNewConversation}>
-          <MessageSquarePlus className="mr-1.5 size-3.5" />
-          New
-        </Button>
-      </div>
-      <div className="flex flex-1 flex-col gap-1 overflow-y-auto pr-1">
-        {loadingList ? (
-          <p className="px-2 py-3 text-xs text-muted-foreground">Loading…</p>
-        ) : conversations.length === 0 ? (
-          <p className="px-2 py-3 text-xs text-muted-foreground">
-            No conversations yet.
-          </p>
-        ) : (
-          conversations.map((conv) => (
-            <div
-              key={conv.id}
-              className={`group flex items-center justify-between rounded-md px-2 py-2 text-sm transition-colors ${
-                activeId === conv.id
-                  ? "bg-accent text-accent-foreground font-medium"
-                  : "hover:bg-muted/70 text-foreground"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => selectConversation(conv.id)}
-                className="min-w-0 flex-1 truncate text-left"
-              >
-                {conv.title || "Untitled conversation"}
-              </button>
-              <button
-                type="button"
-                aria-label="Delete conversation"
-                onClick={() => handleDelete(conv.id)}
-                className="ml-2 shrink-0 rounded p-1 text-muted-foreground opacity-70 hover:bg-background hover:text-destructive md:opacity-0 md:group-hover:opacity-100"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
+  const showEvidenceColumn = Boolean(referencedLeadsExist && selectedLead);
+  const startHeadline = computeStartHeadline(dashboard);
 
   return (
-    <div className="flex h-[calc(100dvh-8rem)] min-h-[500px] flex-col gap-4 lg:flex-row">
-      <Card className="hidden w-64 shrink-0 flex-col p-3 lg:flex">
-        {historyList}
-      </Card>
+    <div className="ai-workspace flex h-full w-full flex-col overflow-hidden bg-[var(--ai-bg)] text-[var(--ai-text)]">
+      {/* SINGLE HEADER: merges view title, History, New chat, Schedule follow-up, theme toggle, user menu */}
+      <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--ai-border)] bg-[var(--ai-surface)] px-3 py-1.5 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2">
+          {openMobileNav ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={openMobileNav}
+              aria-label="Open navigation menu"
+              className="min-h-[44px] min-w-[44px] rounded-[8px] md:hidden"
+            >
+              <Menu className="size-5" />
+            </Button>
+          ) : null}
+          <h1 className="truncate text-[16px] font-medium text-[var(--ai-text)]">
+            AI Assistant
+          </h1>
 
-      <Card className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex items-center justify-between gap-2 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <Sparkles className="size-4 shrink-0 text-primary" />
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold">
-                LeadPilot AI Assistant
-              </h1>
-              <p className="truncate text-xs text-muted-foreground">
-                Approval-gated CRM assistant — grounded in live database records
-              </p>
+          <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+            <SheetTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-[44px] rounded-[8px] px-3 text-[14px] text-[var(--ai-muted)] hover:text-[var(--ai-text)]"
+                >
+                  <History className="mr-1.5 size-4" strokeWidth={1.6} />
+                  <span className="hidden sm:inline">History</span>
+                </Button>
+              }
+            />
+            <SheetContent
+              side="left"
+              className="ai-workspace w-80 border-[var(--ai-border)] bg-[var(--ai-surface)] p-0"
+            >
+              <SheetHeader className="border-b border-[var(--ai-border)] px-4 py-3">
+                <SheetTitle className="text-[15px] font-medium text-[var(--ai-text)]">
+                  History
+                </SheetTitle>
+                <SheetDescription className="sr-only">
+                  Past AI Assistant conversations
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex h-[calc(100%-61px)] flex-col p-3">
+                <div className="flex-1 space-y-1 overflow-y-auto">
+                  {loadingList ? (
+                    <p className="px-2 py-3 text-[14px] text-[var(--ai-muted)]">
+                      Loading…
+                    </p>
+                  ) : conversations.length === 0 ? (
+                    <p className="px-2 py-3 text-[14px] text-[var(--ai-muted)]">
+                      No conversations yet.
+                    </p>
+                  ) : (
+                    conversations.map((conv) => (
+                      <div
+                        key={conv.id}
+                        className={`group flex min-h-[44px] items-center justify-between rounded-[8px] px-2.5 text-[14px] transition-colors ${
+                          activeId === conv.id
+                            ? "bg-[var(--ai-surface-raised)] font-medium text-[var(--ai-text)]"
+                            : "text-[var(--ai-muted)] hover:bg-[var(--ai-surface-raised)] hover:text-[var(--ai-text)]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectConversation(conv.id)}
+                          className="min-w-0 flex-1 truncate py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ai-accent)]"
+                        >
+                          {conv.title || "Untitled conversation"}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${conv.title || "conversation"}`}
+                          onClick={() => handleDelete(conv.id)}
+                          className="ml-1 flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-[8px] text-[var(--ai-muted)] hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ai-accent)]"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={startNewConversation}
+            className="min-h-[44px] rounded-[8px] px-3 text-[14px] text-[var(--ai-muted)] hover:text-[var(--ai-text)]"
+          >
+            <MessageSquarePlus className="mr-1.5 size-4" strokeWidth={1.6} />
+            <span className="hidden sm:inline">New chat</span>
+          </Button>
+        </div>
+
+        <AppHeaderAccountControls compact />
+      </header>
+
+      {/* BODY: Centre column (max 760px) + Right evidence panel (300px on desktop, drawer on narrow) */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+          >
+            <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8">
+              {health && !health.configured ? (
+                <Alert className="rounded-[12px] border-[var(--ai-border-strong)] bg-[var(--ai-surface)]">
+                  <AlertCircle className="size-4 text-[var(--ai-amber)]" />
+                  <AlertTitle className="text-[15px]">
+                    Groq API key not configured
+                  </AlertTitle>
+                  <AlertDescription className="text-[14px] text-[var(--ai-muted)]">
+                    Add <code className="font-mono text-xs">GROQ_API_KEY</code> to{" "}
+                    <code className="font-mono text-xs">backend/.env</code> and
+                    restart the backend to enable live AI responses.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              {loadingThread ? (
+                <div className="flex items-center justify-center py-20 text-[15px] text-[var(--ai-muted)]">
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                  Loading conversation…
+                </div>
+              ) : messages.length === 0 ? (
+                /* START VIEW */
+                <section aria-label="Start workspace" className="pt-4 sm:pt-10">
+                  {loadingDashboard ? (
+                    <div className="flex items-center gap-2 text-[15px] text-[var(--ai-muted)]">
+                      <Loader2 className="size-4 animate-spin" />
+                      Checking live follow-ups and 30-day metrics…
+                    </div>
+                  ) : dashboardError ? (
+                    <div className="mb-6 rounded-[12px] border border-[var(--ai-border-strong)] bg-[var(--ai-surface)] p-4">
+                      <p className="text-[15px] text-[var(--ai-text)]">
+                        {dashboardError}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={loadDashboardFacts}
+                        className="mt-3 min-h-[44px] rounded-[8px] border-[var(--ai-border-strong)]"
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <h2 className="text-[34px] font-medium leading-[1.15] tracking-[-0.025em] text-[var(--ai-text)] [text-wrap:balance]">
+                        {startHeadline}
+                      </h2>
+                      <p className="mt-3 text-[15px] tabular-nums text-[var(--ai-muted)]">
+                        Last 30 days:{" "}
+                        <span className="text-[var(--ai-text)]">
+                          {dashboard?.periodSummary.leadsCreated ?? 0} new leads
+                        </span>{" "}
+                        ·{" "}
+                        <span className="text-[var(--ai-text)]">
+                          {dashboard?.periodSummary.admissions ?? 0} admissions
+                        </span>
+                      </p>
+                    </>
+                  )}
+
+                  <ul
+                    aria-label="Quick actions"
+                    className="mt-8 flex flex-col gap-3"
+                  >
+                    {START_ACTIONS.map((action) => {
+                      const Icon = action.icon;
+                      return (
+                        <li key={action.id}>
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => handleSend(action.prompt)}
+                            className={`flex min-h-[60px] w-full items-center justify-between gap-4 rounded-[12px] border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ai-accent)] disabled:opacity-50 ${
+                              action.primary
+                                ? "border-[var(--ai-accent)] bg-[var(--ai-surface)] hover:bg-[var(--ai-surface-raised)]"
+                                : "border-[var(--ai-border)] bg-[var(--ai-surface)] hover:border-[var(--ai-border-strong)] hover:bg-[var(--ai-surface-raised)]"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-3.5">
+                              <span
+                                className={`flex size-9 shrink-0 items-center justify-center rounded-[8px] ${
+                                  action.primary
+                                    ? "bg-[var(--ai-accent)] text-[var(--ai-accent-fg)]"
+                                    : "bg-[var(--ai-surface-raised)] text-[var(--ai-muted)]"
+                                }`}
+                              >
+                                <Icon className="size-4" strokeWidth={1.6} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-[15px] font-medium text-[var(--ai-text)]">
+                                  {action.label}
+                                </p>
+                                <p className="truncate text-[13px] text-[var(--ai-muted)]">
+                                  {action.description}
+                                </p>
+                              </div>
+                            </div>
+                            <ArrowRight
+                              className={`size-4 shrink-0 ${
+                                action.primary
+                                  ? "text-[var(--ai-accent)]"
+                                  : "text-[var(--ai-muted)]"
+                              }`}
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : (
+                /* CONVERSATION / CHAT VIEW: user messages right, assistant responses left */
+                <div className="flex flex-col gap-6">
+                  {messages.map((msg, idx) => {
+                    const isStreamingMsg =
+                      msg.role === "assistant" && msg.status === "generating";
+
+                    if (msg.role === "user") {
+                      return (
+                        <div
+                          key={`${msg.createdAt}-${idx}-user`}
+                          className="flex w-full justify-end"
+                        >
+                          <div className="max-w-[85%] rounded-[12px] border border-[var(--ai-border-strong)] bg-[var(--ai-surface-raised)] px-4 py-2.5 text-[15px] leading-relaxed text-[var(--ai-text)] sm:max-w-[75%]">
+                            <p className="whitespace-pre-wrap break-words">
+                              {msg.content}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // Structured finding view (server-hydrated via present_lead_finding)
+                    if (msg.structuredResponse) {
+                      return (
+                        <div
+                          key={`${msg.createdAt}-${idx}-structured`}
+                          className="flex w-full flex-col items-start gap-4 border-b border-[var(--ai-border)] pb-7 last:border-b-0"
+                        >
+                          <div className="w-full max-w-full">
+                            <StructuredFindingView
+                              structured={msg.structuredResponse}
+                              proposals={msg.proposals}
+                              selectedLeadId={selectedLead?.id ?? null}
+                              onSelectLead={handleSelectLead}
+                              onProposalUpdated={handleProposalUpdated}
+                            />
+                          </div>
+                          {msg.content.trim() ? (
+                            <div className="w-full text-[15px] text-[var(--ai-muted)]">
+                              <AiRichContent
+                                content={msg.content}
+                                isStreaming={isStreamingMsg}
+                                onPromptSelect={(p) => handleSend(p)}
+                                onPrefillInput={handlePrefillInput}
+                              />
+                            </div>
+                          ) : null}
+                          {selectedLead ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setEvidenceDrawerOpen(true)}
+                              className="min-h-[44px] w-fit rounded-[8px] border-[var(--ai-border-strong)] text-[14px] xl:hidden"
+                            >
+                              Open evidence panel
+                            </Button>
+                          ) : null}
+                        </div>
+                      );
+                    }
+
+                    // Legacy saved markdown conversations & non-structured replies
+                    return (
+                      <div
+                        key={`${msg.createdAt}-${idx}-assistant`}
+                        className="flex w-full flex-col items-start gap-3 border-b border-[var(--ai-border)] pb-7 last:border-b-0"
+                      >
+                        <div className="w-full rounded-[12px] border border-[var(--ai-border)] bg-[var(--ai-surface)] p-4 sm:p-5">
+                          {msg.content.length === 0 && isStreamingMsg ? (
+                            <div className="flex items-center gap-2 text-[14px] text-[var(--ai-muted)]">
+                              <Loader2 className="size-4 animate-spin" />
+                              {activeTool
+                                ? `Checking ${activeTool.replaceAll("_", " ")}…`
+                                : "Thinking…"}
+                            </div>
+                          ) : (
+                            <AiRichContent
+                              content={msg.content}
+                              isStreaming={isStreamingMsg}
+                              onPromptSelect={(prompt) => handleSend(prompt)}
+                              onPrefillInput={handlePrefillInput}
+                            />
+                          )}
+                        </div>
+
+                        {msg.status === "cancelled" ? (
+                          <Badge variant="outline" className="w-fit border-[var(--ai-border-strong)] text-[12px] text-[var(--ai-muted)]">
+                            Generation stopped
+                          </Badge>
+                        ) : null}
+
+                        {msg.status === "failed" ? (
+                          <Badge variant="destructive" className="w-fit text-[12px]">
+                            Failed: {msg.errorMessage || "Interrupted"}
+                          </Badge>
+                        ) : null}
+
+                        {msg.toolMeta && msg.toolMeta.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {msg.toolMeta.map((tool, tIdx) => (
+                              <Badge
+                                key={`${tool.name}-${tIdx}`}
+                                variant="outline"
+                                className="gap-1 border-[var(--ai-border)] text-[12px] font-normal text-[var(--ai-muted)]"
+                              >
+                                <Wrench className="size-3" />
+                                {tool.name}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {msg.proposals && msg.proposals.length > 0 ? (
+                          <div className="flex w-full flex-col gap-3">
+                            {msg.proposals.map((prop) => (
+                              <ActionProposalCard
+                                key={prop.id}
+                                initialProposal={prop}
+                                onUpdated={handleProposalUpdated}
+                              />
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {msg.structuredLeads && msg.structuredLeads.length > 0 ? (
+                          <div className="flex w-full flex-col gap-2">
+                            {msg.structuredLeads.map((lead) => (
+                              <div
+                                key={lead.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--ai-border)] bg-[var(--ai-surface)] px-4 py-3 text-[14px]"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectLead(lead)}
+                                  className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ai-accent)]"
+                                >
+                                  <span className="font-medium text-[var(--ai-text)]">
+                                    {lead.fullName}
+                                  </span>
+                                  <span className="ml-2 text-[13px] text-[var(--ai-muted)]">
+                                    {[lead.courseName, lead.sourceName]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </span>
+                                </button>
+                                <Link
+                                  href={`/leads/${lead.id}`}
+                                  className="inline-flex min-h-[44px] items-center rounded-[8px] border border-[var(--ai-border-strong)] px-3 text-[13px] font-medium text-[var(--ai-text)] hover:bg-[var(--ai-surface-raised)]"
+                                >
+                                  View record
+                                </Link>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {error ? (
+                <Alert variant="destructive" className="rounded-[12px]">
+                  <AlertCircle className="size-4" />
+                  <AlertTitle>Assistant error</AlertTitle>
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              ) : null}
+
+              <div ref={bottomRef} />
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {health ? (
-              <Badge variant={health.configured ? "secondary" : "outline"}>
-                {health.configured ? "Connected" : "API key not set"}
-              </Badge>
-            ) : null}
-            <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-              <SheetTrigger
-                render={
-                  <Button size="sm" variant="outline" className="lg:hidden">
-                    <History className="mr-1.5 size-3.5" />
-                    History
-                  </Button>
-                }
-              />
-              <SheetContent side="left" className="w-72 p-4">
-                <SheetHeader className="pb-2">
-                  <SheetTitle>AI History</SheetTitle>
-                </SheetHeader>
-                {historyList}
-              </SheetContent>
-            </Sheet>
-          </div>
-        </div>
-        <Separator />
 
-        {health && !health.configured ? (
-          <div className="px-4 pt-3">
-            <Alert>
-              <AlertCircle className="size-4" />
-              <AlertTitle>Groq API key not configured</AlertTitle>
-              <AlertDescription>
-                Add <code className="font-mono text-xs">GROQ_API_KEY</code> to{" "}
-                <code className="font-mono text-xs">backend/.env</code> and
-                restart the backend to enable live AI responses. Core CRM pages
-                continue working normally.
-              </AlertDescription>
-            </Alert>
-          </div>
+          {/* FIXED BOTTOM COMPOSER */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSend();
+            }}
+            className="shrink-0 border-t border-[var(--ai-border)] bg-[var(--ai-bg)] px-4 py-3 sm:px-6"
+          >
+            <div className="mx-auto flex w-full max-w-[760px] items-end gap-2">
+              <Label htmlFor="ai-message-input" className="sr-only">
+                Ask LeadPilot AI Assistant
+              </Label>
+              <Textarea
+                id="ai-message-input"
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                placeholder="Ask about overdue calls, lost leads, sources, or a student…"
+                className="min-h-[44px] max-h-36 resize-none rounded-[8px] border-[var(--ai-border-strong)] bg-[var(--ai-surface)] px-3.5 py-2.5 text-[15px] text-[var(--ai-text)] placeholder:text-[var(--ai-muted)] focus-visible:ring-2 focus-visible:ring-[var(--ai-accent)]"
+                disabled={sending}
+                rows={1}
+              />
+              {sending ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={stopGenerating}
+                  aria-label="Stop generating"
+                  className="min-h-[44px] min-w-[44px] shrink-0 rounded-[8px] border-[var(--ai-border-strong)]"
+                >
+                  <Square className="size-4 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label="Send message"
+                  className="min-h-[44px] shrink-0 rounded-[8px] bg-[var(--ai-accent)] px-4 text-[14px] font-medium text-[var(--ai-accent-fg)] hover:bg-[var(--ai-accent-hover)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--ai-accent)]"
+                >
+                  <Send className="mr-1.5 size-4" />
+                  <span className="hidden sm:inline">Send</span>
+                </Button>
+              )}
+            </div>
+          </form>
+        </div>
+
+        {/* RIGHT EVIDENCE PANEL (desktop, 300px) */}
+        {showEvidenceColumn && selectedLead ? (
+          <aside
+            aria-label="Lead evidence panel"
+            className="hidden w-[300px] shrink-0 flex-col border-l border-[var(--ai-border)] bg-[var(--ai-surface)] xl:flex"
+          >
+            <EvidencePanelContent lead={selectedLead} />
+          </aside>
         ) : null}
 
-        <div
-          ref={scrollContainerRef}
-          onScroll={handleScroll}
-          className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
-        >
-          {loadingThread ? (
-            <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin" />
-              Loading conversation…
-            </div>
-          ) : messages.length === 0 ? (
-            <Empty className="my-auto border-none py-8">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Sparkles className="size-5 text-primary" />
-                </EmptyMedia>
-                <EmptyTitle>
-                  Ask anything about your leads &amp; follow-ups
-                </EmptyTitle>
-                <EmptyDescription>
-                  Query active enquiries, overdue callbacks, source conversions,
-                  or individual student histories.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {SUGGESTED_PROMPTS.map((prompt) => (
-                    <Button
-                      key={prompt}
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleSend(prompt)}
-                      disabled={sending}
-                    >
-                      {prompt}
-                    </Button>
-                  ))}
-                </div>
-              </EmptyContent>
-            </Empty>
-          ) : (
-            messages.map((msg, idx) => {
-              const isStreamingMsg =
-                msg.role === "assistant" && msg.status === "generating";
-              return (
-                <motion.div
-                  key={`${msg.createdAt}-${idx}-${msg.role}`}
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.18, ease: "easeOut" }}
-                  className={`flex flex-col gap-2 ${
-                    msg.role === "user" ? "items-end" : "items-start"
-                  }`}
-                >
-                  <div
-                    className={`max-w-[95%] sm:max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm ${
-                      msg.role === "user"
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted/70 border text-foreground"
-                    }`}
-                  >
-                    {msg.role === "assistant" ? (
-                      msg.content.length === 0 && isStreamingMsg ? (
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Loader2 className="size-3.5 animate-spin" />
-                          {activeTool
-                            ? `Querying ${activeTool}…`
-                            : "Thinking…"}
-                        </div>
-                      ) : (
-                        <AiRichContent
-                          content={msg.content}
-                          isStreaming={isStreamingMsg}
-                          onPromptSelect={(prompt) => handleSend(prompt)}
-                          onPrefillInput={handlePrefillInput}
-                        />
-                      )
-                    ) : (
-                      <p className="whitespace-pre-wrap break-words">
-                        {msg.content}
-                      </p>
-                    )}
-                  </div>
-
-                  {msg.role === "assistant" && msg.status === "cancelled" ? (
-                    <Badge variant="outline" className="text-[11px] font-normal">
-                      Generation stopped
-                    </Badge>
-                  ) : null}
-
-                  {msg.role === "assistant" && msg.status === "failed" ? (
-                    <Badge
-                      variant="destructive"
-                      className="text-[11px] font-normal"
-                    >
-                      Failed: {msg.errorMessage || "Interrupted"}
-                    </Badge>
-                  ) : null}
-
-                  {msg.role === "assistant" &&
-                  msg.toolMeta &&
-                  msg.toolMeta.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {msg.toolMeta.map((tool, tIdx) => (
-                        <Badge
-                          key={`${tool.name}-${tIdx}`}
-                          variant="outline"
-                          className="gap-1 text-[11px] font-normal"
-                        >
-                          <Wrench className="size-3" />
-                          {tool.name}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  {msg.role === "assistant" &&
-                  msg.proposals &&
-                  msg.proposals.length > 0 ? (
-                    <div className="flex w-full flex-col gap-2">
-                      {msg.proposals.map((prop) => (
-                        <ActionProposalCard
-                          key={prop.id}
-                          initialProposal={prop}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
-
-                  {msg.role === "assistant" &&
-                  msg.structuredLeads &&
-                  msg.structuredLeads.length > 0 ? (
-                    <div className="grid w-full max-w-[95%] gap-2 sm:max-w-[85%] sm:grid-cols-2">
-                      {msg.structuredLeads.map((lead) => (
-                        <Link
-                          key={lead.id}
-                          href={`/leads/${lead.id}`}
-                          className="flex items-start justify-between rounded-lg border bg-card p-2.5 text-xs transition-colors hover:bg-accent/50"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold">
-                              {lead.fullName}
-                            </p>
-                            <p className="truncate text-muted-foreground">
-                              {[lead.courseName, lead.sourceName]
-                                .filter(Boolean)
-                                .join(" · ") || "Lead"}
-                            </p>
-                            <div className="mt-1.5 flex gap-1">
-                              {lead.status ? (
-                                <Badge variant="secondary" className="text-[10px]">
-                                  {lead.status}
-                                </Badge>
-                              ) : null}
-                              {lead.priority ? (
-                                <Badge variant="outline" className="text-[10px]">
-                                  {lead.priority}
-                                </Badge>
-                              ) : null}
-                            </div>
-                          </div>
-                          <ArrowUpRight className="ml-2 size-3.5 shrink-0 text-muted-foreground" />
-                        </Link>
-                      ))}
-                    </div>
-                  ) : null}
-                </motion.div>
-              );
-            })
-          )}
-
-          {error ? (
-            <Alert variant="destructive">
-              <AlertCircle className="size-4" />
-              <AlertTitle>Assistant error</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div ref={bottomRef} />
-        </div>
-
-        <Separator />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="p-3"
-        >
-          <div className="flex items-end gap-2">
-            <Textarea
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
-                }
-              }}
-              placeholder="Ask about leads, follow-ups, conversions, or student history…"
-              className="min-h-[44px] max-h-32 resize-none"
-              disabled={sending}
-              rows={1}
-            />
-            {sending ? (
+        {/* NARROW SCREEN EVIDENCE DRAWER */}
+        <Sheet open={evidenceDrawerOpen} onOpenChange={setEvidenceDrawerOpen}>
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            className="ai-workspace w-[320px] max-w-[92vw] border-[var(--ai-border)] bg-[var(--ai-surface)] p-0"
+          >
+            <SheetHeader className="flex flex-row items-center justify-between border-b border-[var(--ai-border)] px-4 py-2.5">
+              <SheetTitle className="text-[15px] font-medium text-[var(--ai-text)]">
+                Record evidence
+              </SheetTitle>
+              <SheetDescription className="sr-only">
+                Selected lead details, loss note, and activity timeline
+              </SheetDescription>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="icon"
-                onClick={stopGenerating}
-                aria-label="Stop generating"
-                title="Stop generating"
+                aria-label="Close evidence panel"
+                onClick={() => setEvidenceDrawerOpen(false)}
+                className="min-h-[44px] min-w-[44px] rounded-[8px]"
               >
-                <Square className="size-3.5 fill-current" />
+                <X className="size-4" />
               </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="icon"
-                disabled={!input.trim()}
-                aria-label="Send message"
-              >
-                <Send className="size-4" />
-              </Button>
-            )}
-          </div>
-        </form>
-      </Card>
+            </SheetHeader>
+            {selectedLead ? (
+              <div className="h-[calc(100%-65px)]">
+                <EvidencePanelContent
+                  lead={selectedLead}
+                  onNavigate={() => setEvidenceDrawerOpen(false)}
+                />
+              </div>
+            ) : null}
+          </SheetContent>
+        </Sheet>
+      </div>
     </div>
   );
 }
