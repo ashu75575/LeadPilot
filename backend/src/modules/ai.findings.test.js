@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ObjectId } = require('mongodb');
 const { env } = require('../config/env');
-const { connectDatabase, disconnectDatabase } = require('../config/db');
+const { connectTestDatabase, disconnectDatabase } = require('../test-helpers/db');
 const {
   resolveExplicitDateRange,
   isLeadInOperatorScope,
@@ -84,13 +84,9 @@ test('present_lead_finding rejects invalid model payloads cleanly via Zod', asyn
 });
 
 test('lostAt filtering, archived leads, LEAD_LOST fallback, ID rejection, old conversations, and no pre-approval writes', async (t) => {
-  if (!env.mongodbUri) {
-    t.skip('MONGODB_URI not configured');
-    return;
-  }
-  const db = await connectDatabase(env.mongodbUri);
+  const db = await connectTestDatabase();
   if (!db) {
-    t.skip('Could not connect to MongoDB');
+    t.skip('MONGODB_TEST_URI not configured or unreachable');
     return;
   }
 

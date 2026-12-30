@@ -8,6 +8,7 @@ const env = {
     ''
   ),
   mongodbUri: process.env.MONGODB_URI || '',
+  mongodbTestUri: process.env.MONGODB_TEST_URI || '',
   sessionCookieName: process.env.SESSION_COOKIE_NAME || 'leadpilot_session',
   sessionTtlHours: Number(process.env.SESSION_TTL_HOURS) || 24,
   appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',

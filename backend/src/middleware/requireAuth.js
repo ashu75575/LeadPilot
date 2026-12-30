@@ -25,11 +25,47 @@ function verifyCsrfOrigin(req, res, next) {
     return next();
   }
 
-  const origin = req.get('origin');
-  if (origin && origin !== env.frontendUrl) {
+  if (req.get('sec-fetch-site') === 'cross-site') {
     return res.status(403).json({
       success: false,
-      message: 'Forbidden origin',
+      message: 'Forbidden cross-site request',
+      errors: [],
+    });
+  }
+
+  const origin = req.get('origin');
+  if (origin) {
+    if (origin !== env.frontendUrl) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden origin',
+        errors: [],
+      });
+    }
+    return next();
+  }
+
+  const referer = req.get('referer');
+  if (referer) {
+    try {
+      if (new URL(referer).origin === env.frontendUrl) {
+        return next();
+      }
+    } catch {
+      // Invalid Referer falls through to 403
+    }
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden referer origin',
+      errors: [],
+    });
+  }
+
+  // Require Origin or Referer for cookie-authenticated state-changing requests
+  if (req.cookies?.[env.sessionCookieName]) {
+    return res.status(403).json({
+      success: false,
+      message: 'Missing origin header',
       errors: [],
     });
   }

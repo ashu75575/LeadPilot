@@ -21,6 +21,7 @@ async function ensureIndexes(db) {
     db.collection('followups').createIndex({ status: 1, scheduledAt: 1 }),
     db.collection('followups').createIndex({ leadId: 1, scheduledAt: 1 }),
     db.collection('activities').createIndex({ leadId: 1, createdAt: -1 }),
+    db.collection('activities').createIndex({ createdAt: -1 }),
     db.collection('ai_conversations').createIndex({ operatorId: 1, updatedAt: -1 }),
     db.collection('ai_recommendations').createIndex({ status: 1, createdAt: -1 }),
     db.collection('ai_recommendations').createIndex({ leadId: 1, status: 1 }),

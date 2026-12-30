@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { env } = require('../config/env');
-const { connectDatabase, disconnectDatabase, getDb } = require('../config/db');
+const { connectTestDatabase, disconnectDatabase } = require('../test-helpers/db');
 const {
   validateDashboardQuery,
   getDashboardSummary,
@@ -30,14 +30,9 @@ test('validateDashboardQuery validates period values', () => {
 });
 
 test('getDashboardSummary computes accurate figures and updates when leads/follow-ups change', async (t) => {
-  if (!env.mongodbUri) {
-    t.skip('MONGODB_URI not configured');
-    return;
-  }
-
-  const db = await connectDatabase(env.mongodbUri);
+  const db = await connectTestDatabase();
   if (!db) {
-    t.skip('Could not connect to MongoDB');
+    t.skip('MONGODB_TEST_URI not configured or unreachable');
     return;
   }
 

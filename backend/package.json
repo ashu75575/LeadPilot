@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npx nodemon src/server.js",
     "start": "node src/server.js",
+    "test": "NODE_ENV=test node --test --test-concurrency=1 src/modules/*.test.js",
     "seed:operator": "node src/scripts/seed-operator.js",
     "seed:leads": "node src/scripts/seed-sample-leads.js"
   },

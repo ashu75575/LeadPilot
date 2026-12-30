@@ -16,8 +16,22 @@ function parseObjectId(value, fieldName = 'id') {
   return new ObjectId(value);
 }
 
+const MAX_SEARCH_LENGTH = 120;
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function validateSearchParam(rawValue, errors, field = 'search', maxLength = MAX_SEARCH_LENGTH) {
+  const value = typeof rawValue === 'string' ? rawValue.trim() : '';
+  if (value.length > maxLength) {
+    errors.push({
+      field,
+      message: `${field} must be ${maxLength} characters or fewer`,
+    });
+    return '';
+  }
+  return value;
 }
 
 function normalizeMobile(rawMobile) {
@@ -35,8 +49,10 @@ function normalizeMobile(rawMobile) {
 }
 
 module.exports = {
+  MAX_SEARCH_LENGTH,
   createHttpError,
   parseObjectId,
   escapeRegex,
+  validateSearchParam,
   normalizeMobile,
 };

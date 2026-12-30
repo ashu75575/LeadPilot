@@ -26,6 +26,11 @@ const { getDashboardSummary } = require('./dashboard');
 
 const MAX_CONTEXT_MESSAGES = 14;
 const PERIOD_ENUM = ['today', '7d', '30d', 'this_month', 'all'];
+const PERIOD_ALIASES = { last_7_days: '7d', last_30_days: '30d' };
+const PERIOD_INPUT_ENUM = [...PERIOD_ENUM, ...Object.keys(PERIOD_ALIASES)];
+const PERIOD_PARAM_DESC =
+  'Use "30d" for last 30 days, "7d" for last 7 days, "today", "this_month", or "all".';
+const normalizePeriod = (value) => PERIOD_ALIASES[value] || value;
 const DATE_RANGE_PRESET_ENUM = [
   'last_7_days',
   'last_30_days',
@@ -294,66 +299,153 @@ async function queryLeadsWithLostDateSupport({
     ];
   }
 
-  const allDocs = await db
-    .collection('leads')
-    .find(baseFilter)
-    .sort({ lostAt: -1, createdAt: -1, _id: -1 })
-    .toArray();
-
-  const scopedDocs = allDocs.filter((doc) => isLeadInOperatorScope(doc, operatorId));
-  const lossDateMap = await resolveEffectiveLossDateMap(db, scopedDocs);
-
-  let excludedUnknownDateCount = 0;
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 25);
   const hasDateBounds = Boolean(range?.startUtc || range?.endExclusiveUtc);
-  const matchingEntries = [];
+  const pipeline = [{ $match: baseFilter }];
 
-  for (const doc of scopedDocs) {
-    const lossInfo = lossDateMap.get(doc._id.toString()) || null;
-    if (dateField === 'lostAt') {
-      const effectiveLostAt = lossInfo?.effectiveLostAt || null;
-      if (hasDateBounds && !effectiveLostAt) {
-        if (doc.status === 'LOST') {
-          excludedUnknownDateCount += 1;
-        }
-        continue;
-      }
-      if (!isDateInRange(effectiveLostAt, range)) {
-        continue;
-      }
-    } else if (dateField === 'createdAt') {
-      if (!isDateInRange(doc.createdAt, range)) {
-        continue;
-      }
-    }
-    matchingEntries.push({ doc, lossInfo });
+  if (operatorId) {
+    const opStr = String(operatorId);
+    pipeline.push({
+      $match: {
+        $expr: {
+          $cond: [
+            { $ne: [{ $ifNull: ['$operatorId', null] }, null] },
+            { $eq: [{ $toString: '$operatorId' }, opStr] },
+            {
+              $cond: [
+                { $ne: [{ $ifNull: ['$ownerId', null] }, null] },
+                { $eq: [{ $toString: '$ownerId' }, opStr] },
+                true,
+              ],
+            },
+          ],
+        },
+      },
+    });
+  } else {
+    return { total: 0, excludedUnknownDateCount: 0, leads: [] };
   }
 
-  matchingEntries.sort((a, b) => {
-    const aDate =
+  const buildDateMatch = (fieldName) => {
+    if (!hasDateBounds) return {};
+    return {
+      [fieldName]: {
+        ...(range?.startUtc ? { $gte: range.startUtc } : {}),
+        ...(range?.endExclusiveUtc ? { $lt: range.endExclusiveUtc } : {}),
+      },
+    };
+  };
+
+  if (dateField === 'lostAt') {
+    pipeline.push(
+      {
+        $lookup: {
+          from: 'activities',
+          let: { leadId: '$_id', hasLostAt: { $ne: [{ $ifNull: ['$lostAt', null] }, null] } },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ['$$hasLostAt', false] },
+                    { $eq: ['$leadId', '$$leadId'] },
+                    { $eq: ['$type', 'LEAD_LOST'] },
+                  ],
+                },
+              },
+            },
+            { $sort: { createdAt: -1 } },
+            { $limit: 1 },
+            { $project: { createdAt: 1 } },
+          ],
+          as: '_lostActivities',
+        },
+      },
+      {
+        $addFields: {
+          _fallbackLostAt: { $arrayElemAt: ['$_lostActivities.createdAt', 0] },
+        },
+      },
+      {
+        $addFields: {
+          _effectiveLostAt: { $ifNull: ['$lostAt', '$_fallbackLostAt'] },
+          _lossDateSource: {
+            $cond: [
+              { $ne: [{ $ifNull: ['$lostAt', null] }, null] },
+              'lostAt',
+              {
+                $cond: [
+                  { $ne: [{ $ifNull: ['$_fallbackLostAt', null] }, null] },
+                  'activity',
+                  'unknown',
+                ],
+              },
+            ],
+          },
+        },
+      }
+    );
+
+    const matchedStage = hasDateBounds
+      ? {
+          _effectiveLostAt: {
+            ...(range.startUtc ? { $gte: range.startUtc } : {}),
+            ...(range.endExclusiveUtc ? { $lt: range.endExclusiveUtc } : {}),
+          },
+        }
+      : {};
+
+    const facet = {
+      totalCount: [{ $match: matchedStage }, { $count: 'n' }],
+      leads: [
+        { $match: matchedStage },
+        { $sort: { _effectiveLostAt: -1, _id: -1 } },
+        { $limit: safeLimit },
+        { $project: { _lostActivities: 0, _fallbackLostAt: 0 } },
+      ],
+    };
+    if (hasDateBounds) {
+      facet.unknownCount = [
+        { $match: { _effectiveLostAt: null, status: 'LOST' } },
+        { $count: 'n' },
+      ];
+    }
+
+    pipeline.push({ $facet: facet });
+  } else {
+    const matchedStage = buildDateMatch('createdAt');
+    pipeline.push({
+      $facet: {
+        totalCount: [{ $match: matchedStage }, { $count: 'n' }],
+        leads: [
+          { $match: matchedStage },
+          { $sort: { createdAt: -1, _id: -1 } },
+          { $limit: safeLimit },
+        ],
+      },
+    });
+  }
+
+  const [agg] = await db.collection('leads').aggregate(pipeline).toArray();
+  const total = agg?.totalCount?.[0]?.n ?? 0;
+  const excludedUnknownDateCount = agg?.unknownCount?.[0]?.n ?? 0;
+  const leadDocs = agg?.leads ?? [];
+
+  const leads = leadDocs.map((doc) => {
+    const lossInfo =
       dateField === 'lostAt'
-        ? a.lossInfo?.effectiveLostAt?.getTime() ?? -1
-        : a.doc.createdAt
-          ? new Date(a.doc.createdAt).getTime()
-          : -1;
-    const bDate =
-      dateField === 'lostAt'
-        ? b.lossInfo?.effectiveLostAt?.getTime() ?? -1
-        : b.doc.createdAt
-          ? new Date(b.doc.createdAt).getTime()
-          : -1;
-    return bDate - aDate;
+        ? {
+            effectiveLostAt: doc._effectiveLostAt ? new Date(doc._effectiveLostAt) : null,
+            lossDateSource: doc._lossDateSource || 'unknown',
+          }
+        : null;
+    return hydrateLeadFromDoc(doc, lossInfo);
   });
 
-  const hydratedAll = matchingEntries.map(({ doc, lossInfo }) =>
-    hydrateLeadFromDoc(doc, lossInfo)
-  );
-  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 25);
-
   return {
-    total: hydratedAll.length,
+    total,
     excludedUnknownDateCount,
-    leads: hydratedAll.slice(0, safeLimit),
-    matchingIdSet: new Set(hydratedAll.map((l) => l.id)),
+    leads,
   };
 }
 
@@ -886,12 +978,12 @@ registerTool({
   description: 'Retrieve LeadPilot CRM dashboard metrics (lead counts by status and follow-up summary).',
   permission: 'read',
   inputSchema: z.object({
-    period: z.enum(PERIOD_ENUM).default('30d'),
+    period: z.enum(PERIOD_INPUT_ENUM).default('30d').transform(normalizePeriod),
   }),
   parameters: {
     type: 'object',
     properties: {
-      period: { type: 'string', enum: PERIOD_ENUM, description: 'Period for summary counts' },
+      period: { type: 'string', enum: PERIOD_INPUT_ENUM, description: PERIOD_PARAM_DESC },
     },
   },
   async execute(args) {
@@ -919,12 +1011,12 @@ registerTool({
   description: 'Retrieve admission counts and conversion rates for a selected period and lifetime.',
   permission: 'read',
   inputSchema: z.object({
-    period: z.enum(PERIOD_ENUM).default('this_month'),
+    period: z.enum(PERIOD_INPUT_ENUM).default('this_month').transform(normalizePeriod),
   }),
   parameters: {
     type: 'object',
     properties: {
-      period: { type: 'string', enum: PERIOD_ENUM },
+      period: { type: 'string', enum: PERIOD_INPUT_ENUM, description: PERIOD_PARAM_DESC },
     },
   },
   async execute(args) {
@@ -943,12 +1035,12 @@ registerTool({
   description: 'Retrieve lead count and admission breakdown grouped by lead source.',
   permission: 'read',
   inputSchema: z.object({
-    period: z.enum(PERIOD_ENUM).default('30d'),
+    period: z.enum(PERIOD_INPUT_ENUM).default('30d').transform(normalizePeriod),
   }),
   parameters: {
     type: 'object',
     properties: {
-      period: { type: 'string', enum: PERIOD_ENUM },
+      period: { type: 'string', enum: PERIOD_INPUT_ENUM, description: PERIOD_PARAM_DESC },
     },
   },
   async execute(args) {
@@ -1949,6 +2041,9 @@ async function runAgentTurnStream({
           model: resolvedModel,
         };
       }
+      if (/tool call validation failed/i.test(err?.message || '')) {
+        throw createHttpError(502, 'AI provider rejected the tool parameters. Please try again.');
+      }
       throw err;
     }
 
@@ -2483,45 +2578,47 @@ router.get('/health', (_req, res) => {
   });
 });
 
-router.post('/test-prompt', async (req, res, next) => {
-  try {
-    const parsed = testPromptSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw createHttpError(
-        400,
-        'Validation failed',
-        parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message }))
-      );
-    }
+if (env.nodeEnv !== 'production') {
+  router.post('/test-prompt', async (req, res, next) => {
+    try {
+      const parsed = testPromptSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        throw createHttpError(
+          400,
+          'Validation failed',
+          parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message }))
+        );
+      }
 
-    const result = await runAgentTurn({
-      operatorId: req.operator.id,
-      messages: [{ role: 'user', content: parsed.data.prompt }],
-    });
+      const result = await runAgentTurn({
+        operatorId: req.operator.id,
+        messages: [{ role: 'user', content: parsed.data.prompt }],
+      });
 
-    const conversationId = await persistConversationTurn({
-      operatorId: req.operator.id,
-      prompt: parsed.data.prompt,
-      reply: result.reply,
-      toolCalls: result.toolCalls,
-      structuredLeads: result.structuredLeads,
-      model: result.model,
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: 'AI response generated',
-      data: {
-        conversationId,
+      const conversationId = await persistConversationTurn({
+        operatorId: req.operator.id,
+        prompt: parsed.data.prompt,
         reply: result.reply,
         toolCalls: result.toolCalls,
+        structuredLeads: result.structuredLeads,
         model: result.model,
-      },
-    });
-  } catch (err) {
-    return next(err);
-  }
-});
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'AI response generated',
+        data: {
+          conversationId,
+          reply: result.reply,
+          toolCalls: result.toolCalls,
+          model: result.model,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+}
 
 router.post('/assistant', async (req, res, next) => {
   try {
@@ -2684,6 +2781,9 @@ router.post('/assistant/stream', async (req, res, next) => {
       }
     } catch (err) {
       if (!abortController.signal.aborted) {
+        if (!err.status) {
+          console.error('AI stream failed:', err?.name || 'Error', err?.message || err);
+        }
         writeSseEvent(res, 'error', {
           message: err.status ? err.message : 'Streaming failed unexpectedly.',
           status: err.status || 500,

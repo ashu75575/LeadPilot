@@ -13,6 +13,7 @@ const {
   createHttpError,
   parseObjectId,
   escapeRegex,
+  validateSearchParam,
   normalizeMobile,
 } = require('../utils/http');
 const { getBusinessTimezone, getDayBoundsUtc } = require('../utils/timezone');
@@ -314,7 +315,7 @@ function validateListFollowUpsQuery(query) {
     }
   }
 
-  const search = typeof input.search === 'string' ? input.search.trim() : '';
+  const search = validateSearchParam(input.search, errors, 'search');
   const pageRaw = Number(input.page ?? 1);
   const limitRaw = Number(input.limit ?? 20);
   const page = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;

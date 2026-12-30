@@ -16,6 +16,7 @@ const {
   createHttpError,
   parseObjectId,
   escapeRegex,
+  validateSearchParam,
   normalizeMobile,
 } = require('../utils/http');
 const {
@@ -474,7 +475,7 @@ function validateListLeadsQuery(query) {
   const input = query && typeof query === 'object' ? query : {};
   const errors = [];
 
-  const search = typeof input.search === 'string' ? input.search.trim() : '';
+  const search = validateSearchParam(input.search, errors, 'search');
 
   let status = null;
   if (typeof input.status === 'string' && input.status.trim()) {
@@ -1612,9 +1613,22 @@ async function deleteLead(leadId) {
       throw createHttpError(404, 'Lead not found');
     }
 
+    const now = new Date();
     await Promise.all([
       db.collection('followups').deleteMany({ leadId: leadObjectId }, { session }),
       db.collection('activities').deleteMany({ leadId: leadObjectId }, { session }),
+      db.collection('ai_message_drafts').deleteMany({ leadId: leadObjectId }, { session }),
+      db.collection('ai_action_proposals').updateMany(
+        { leadId: leadObjectId, status: 'pending' },
+        {
+          $set: {
+            status: 'expired',
+            error: 'Lead was permanently deleted',
+            updatedAt: now,
+          },
+        },
+        { session }
+      ),
       db.collection('leads').deleteOne({ _id: leadObjectId }, { session }),
     ]);
   });
@@ -1641,8 +1655,15 @@ router.get('/options', async (_req, res, next) => {
 
 router.get('/duplicates', async (req, res, next) => {
   try {
-    const mobile =
-      typeof req.query.mobile === 'string' ? req.query.mobile : '';
+    const mobileErrors = [];
+    const mobile = validateSearchParam(req.query.mobile, mobileErrors, 'mobile', 30);
+    if (mobileErrors.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid duplicate check query',
+        errors: mobileErrors,
+      });
+    }
     const excludeId =
       typeof req.query.excludeId === 'string' ? req.query.excludeId : null;
     const duplicates = await findDuplicateLeads(mobile, excludeId);
